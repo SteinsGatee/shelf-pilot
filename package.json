@@ -3,23 +3,29 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Local-first allocation, inventory and product copy agent for a small shop.",
+  "description": "Daily retail analytics and a local-first operations agent with evidence, tasks and spend experiments.",
   "engines": {
     "node": ">=22"
   },
   "scripts": {
     "start": "node serve.mjs",
-    "build": "esbuild workspace.jsx --bundle --minify --legal-comments=inline --format=esm --target=es2022 --external:./agent.mjs --external:./language.mjs --external:./planner.mjs --external:./shop.mjs --external:./tools.mjs --outfile=workspace.js",
+    "build": "esbuild workspace.jsx --bundle --minify --legal-comments=inline --format=esm --target=es2022 --external:./agent.mjs --external:./language.mjs --external:./planner.mjs --external:./shop.mjs --external:./tools.mjs --external:./report.mjs --external:./retail-import.mjs --outfile=workspace.js && esbuild xlsx-entry.mjs --bundle --minify --legal-comments=inline --format=esm --target=es2022 --outfile=xlsx-reader.js",
     "test": "node --test *.test.mjs",
     "bench": "node bench.mjs",
-    "evaluate": "node evaluate.mjs"
+    "evaluate": "node evaluate.mjs",
+    "build:import": "esbuild xlsx-entry.mjs --bundle --minify --legal-comments=inline --format=esm --target=es2022 --outfile=xlsx-reader.js",
+    "test:mcp": "node check-mcp.mjs",
+    "daily": "node daily.mjs"
   },
   "devDependencies": {
+    "@modelcontextprotocol/sdk": "1.32.3",
     "esbuild": "0.28.2",
-    "react": "19.3.1",
-    "react-dom": "19.3.1",
     "gsap": "3.15.1",
     "lenis": "1.3.31",
-    "lucide-react": "1.94.0"
+    "lucide-react": "1.94.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "read-excel-file": "9.3.33",
+    "zod": "4.6.7"
   }
 }

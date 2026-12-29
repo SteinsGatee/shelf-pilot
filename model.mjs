@@ -48,6 +48,7 @@ export async function loadModel(path) {
   }
   return {
     name: basename(path, '.gguf'),
+    choose,
     get tokens() {
       return tokens;
     },

@@ -21,6 +21,15 @@ const files = new Set([
   'pilot.worker.mjs',
   'mark.svg',
   'products.svg',
+  'retail.pack',
+  'operations.mjs',
+  'ops-agent.mjs',
+  'ops-language.mjs',
+  'retail-import.mjs',
+  'ops.worker.mjs',
+  'xlsx-reader.js',
+  'report.mjs',
+  'desk.css',
 ]);
 const contentTypes = {
   html: 'text/html',
@@ -28,8 +37,10 @@ const contentTypes = {
   js: 'text/javascript',
   mjs: 'text/javascript',
   svg: 'image/svg+xml',
+  pack: 'application/octet-stream',
 };
-let busy = false;
+// One sequence is shared by the dashboard and the separate simulation tab.
+let lastOperation = Promise.resolve();
 const server = createServer(async (req, res) => {
   const reply = (code, data, type = 'application/json') => {
     res.writeHead(code, {
@@ -42,7 +53,8 @@ const server = createServer(async (req, res) => {
   };
   if (req.headers.host !== host + ':' + port) return reply(403, { error: '请从终端列出的本机地址访问。' });
   const path = req.url.split('?')[0];
-  if (req.method === 'GET') {
+  if (req.method === 'GET' || req.method === 'HEAD') {
+    if (path === '/engine') return reply(200, { name: model?.name ?? null });
     const file = path === '/' ? 'index.html' : path.slice(1);
     if (!files.has(file)) return reply(404, { error: '没有这个资源。' });
     try {
@@ -56,11 +68,11 @@ const server = createServer(async (req, res) => {
       return reply(404, { error: '缺少文件 ' + file });
     }
   }
-  if (req.method !== 'POST' || path !== '/run' || !model) return reply(404, { error: '请先加载本地 GGUF。' });
+  if (req.method !== 'POST' || !['/run', '/choose'].includes(path) || !model)
+    return reply(404, { error: '请先加载本地 GGUF。' });
   if (req.headers.origin !== origin || req.headers['content-type'] !== 'application/json')
     return reply(403, { error: '只接受本机页面的请求。' });
-  if (busy) return reply(409, { error: '正在完成上一项任务。' });
-  busy = true;
+  let release;
   try {
     const chunks = [];
     let size = 0;
@@ -69,13 +81,38 @@ const server = createServer(async (req, res) => {
       if (size > 5 * 1024 * 1024) return reply(413, { error: '单次请求不能超过 5 MB。' });
       chunks.push(chunk);
     }
-    const { shop, settings, question, focus } = JSON.parse(Buffer.concat(chunks).toString());
+    const input = JSON.parse(Buffer.concat(chunks).toString());
+    const previous = lastOperation;
+    lastOperation = new Promise((done) => {
+      release = done;
+    });
+    await previous;
+    if (res.destroyed) return;
+    if (path === '/choose') {
+      const { instruction, question, choices } = input;
+      if (
+        size > 24000 ||
+        typeof question !== 'string' ||
+        typeof instruction !== 'string' ||
+        !choices ||
+        Array.isArray(choices) ||
+        typeof choices !== 'object' ||
+        Object.keys(choices).length < 1 ||
+        Object.keys(choices).length > 12 ||
+        !Object.values(choices).every((v) => typeof v === 'string')
+      )
+        return reply(400, { error: '工具选项格式有误。' });
+      const before = model.tokens;
+      const choice = await model.choose(instruction, question, choices);
+      return reply(200, { choice, tokens: model.tokens - before });
+    }
+    const { shop, settings, question, focus } = input;
     const result = await runAgent({ shop, settings, question, focus, model });
     return reply(200, result);
   } catch (e) {
     return reply(400, { error: e.message });
   } finally {
-    busy = false;
+    release?.();
   }
 });
 server.listen(port, host, () =>
@@ -83,6 +120,7 @@ server.listen(port, host, () =>
 );
 process.once('SIGINT', () => {
   server.close(async () => {
+    await lastOperation;
     if (model) await model.close();
   });
 });

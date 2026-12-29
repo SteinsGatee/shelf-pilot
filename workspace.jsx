@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Desk } from './desk.jsx';
 import { createRoot } from 'react-dom/client';
 import { gsap } from 'gsap';
 import Lenis from 'lenis';
@@ -1174,9 +1175,13 @@ function App() {
             Shelf Pilot
           </a>
           <div className="nav-links">
+            <a href="./">
+              <ArrowUpRight size={14} />
+              真实经营台
+            </a>
             <a href="#work" className="nav-active">
               <ChartNoAxesCombined />
-              经营台
+              模拟投放
             </a>
             <button onClick={() => open('data')} disabled={!!busy}>
               <Database />
@@ -1326,4 +1331,6 @@ function MobileChat({ close, children }) {
     </dialog>
   );
 }
-createRoot(document.getElementById('root')).render(<App />);
+const lab = new URLSearchParams(location.search).get('mode') === 'lab';
+if (lab) document.title = 'Shelf Pilot · 投放实验室';
+createRoot(document.getElementById('root')).render(lab ? <App /> : <Desk />);
