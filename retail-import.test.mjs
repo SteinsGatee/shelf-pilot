@@ -150,3 +150,24 @@ test('an absent comparison day never exports a made-up delta', () => {
   assert.equal(csvRow[11], '100');
   assert.equal(csvRow[12], '');
 });
+
+test('Crew Lab handoff keeps exact metrics and only the open actions from the selected scope', async () => {
+  const { toCrew } = await import('./report.mjs');
+  const book = report(rows('2026-01-01,PRIVATE02,X,1,200,销售')).book;
+  const r = analyze(book, { span: 1 });
+  const tasks = ['first', 'complete', 'other shop'].map((title, i) => ({
+    title,
+    note: 'PRIVATE NOTE',
+    state: i === 1 ? 'done' : 'open',
+    action: '复核货号',
+    settings: { end: r.end, span: 1, market: i === 2 ? 'UK' : null },
+  }));
+  const data = toCrew(r, '测试', tasks),
+    text = JSON.stringify(data);
+  assert.equal(data.plan.agents.length, 3);
+  assert.equal(data.plan.sources.length, 3);
+  assert.match(text, /200\.00/);
+  assert.match(text, /first/);
+  assert.doesNotMatch(text, /PRIVATE|complete|other shop/);
+  assert.equal(data.delivered, undefined);
+});

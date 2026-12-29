@@ -50,6 +50,7 @@ import {
   csv,
   exportDays,
   exportSkus,
+  toCrew,
   when,
   addAction,
   taskIdentity,
@@ -1617,6 +1618,16 @@ function ExportMenu({ info, r, tasks, close }) {
         {period} · {r.currency}
       </p>
       {[
+        [
+          'Crew Lab 审校包 · JSON',
+          FileJson,
+          () =>
+            save(
+              '经营审校-' + r.end + '.json',
+              JSON.stringify(toCrew(r, info.label, selected), null, 2),
+              'application/json',
+            ),
+        ],
         ['经营简报 · Markdown', FileText, () => save('经营简报-' + r.end + '.md', content, 'text/markdown')],
         [
           '每日成交与冲销 · CSV',
@@ -1660,6 +1671,13 @@ function ExportMenu({ info, r, tasks, close }) {
         复制简报
         <ChevronRight />
       </button>
+      <p className="op-fine">
+        在{' '}
+        <a target="_blank" rel="noreferrer" href="https://steinsgatee.github.io/agent-learning/crew-lab/">
+          Crew Lab ↗
+        </a>{' '}
+        点「打开工作包」，选择审校包。只包含汇总、复核信号和行动建议，不包含原单或跟进笔记。
+      </p>
       <p className="op-fine" aria-live="polite">
         {feedback || '简报含同一区间的跟进记录。CSV 表格以账户币种计，JSON 金额为整数分。'}
       </p>

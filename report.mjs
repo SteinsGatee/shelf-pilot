@@ -264,3 +264,79 @@ export function toDaymark(tasks) {
   }
   return lines.join('\n');
 }
+
+// A review is an input to the newsroom, never a signed delivery or a replay.
+// Share only the selected scope's aggregate facts. Personal notes, raw receipts,
+// model choices and other shops' tasks are deliberately not part of this file.
+export function toCrew(r, source, tasks = []) {
+  const scope = when(r) + ' · ' + (r.market || '全部市场') + ' · ' + r.currency;
+  const m = (n) => formatMoney(n, r.currency);
+  const facts = r.coverage.observed
+    ? [
+        '核算 · 商品销售额为 ' + m(r.current.gross) + '。',
+        '核算 · 冲销额为 ' + m(r.current.credit) + '。',
+        '核算 · 净额为 ' + m(r.current.net) + '。',
+        '核算 · 销售单共 ' + r.current.orders + ' 单。',
+        ...(r.coverage.previous ? ['核算 · 与前期相比净额变化 ' + m(r.delta.net) + '。'] : []),
+      ]
+    : ['核算 · 该窗口未发现交易记录，不能据此认定零成交。'];
+  const checks = [
+    '复核 · 窗口有记录 ' +
+      r.coverage.observed +
+      '/' +
+      r.span +
+      ' 天，前期有记录 ' +
+      r.coverage.previous +
+      '/' +
+      r.span +
+      ' 天。',
+  ];
+  if (!r.coverage.full || !r.coverage.previousFull)
+    checks.push('复核 · 存在无记录日或不完整日，需先核对营业和导出范围。');
+  for (const signal of r.signals.slice(0, 8))
+    checks.push('复核 · ' + clean(signal.title) + '。' + clean(signal.detail));
+  const open = tasks.filter(
+    (t) =>
+      t.state !== 'done' &&
+      t.settings.end === r.end &&
+      t.settings.span === r.span &&
+      t.settings.market === r.market,
+  );
+  const actions = open.length ? open.map((t) => t.title + '，' + t.action) : r.signals.map((s) => s.action);
+  const proposals = [...new Set(actions.map(clean))].slice(0, 12).map((a) => '行动 · ' + a);
+  if (!proposals.length) proposals.push('行动 · 核对源报表与单据汇总，确认当前选区。');
+  const citation = source.startsWith('UCI')
+    ? 'Chen, D. (2015). Online Retail · UCI · https://doi.org/10.24432/C5BW33 · CC BY 4.0 https://creativecommons.org/licenses/by/4.0/ · 已筛选、去标识并汇总。'
+    : '';
+  const docs = [
+    ['交易汇总.md', facts],
+    ['复核信号.md', checks],
+    ['跟进建议.md', proposals],
+  ];
+  const roles = [
+    ['账目核对', 'metrics', '核算 ·', '净额 销售额 冲销 销售单', 5],
+    ['异常核查', 'risk', '复核 ·', '偏高 异常 冲销 降低 供给', 3],
+    ['复盘行动', 'next', '行动 ·', '核对 检查 跟进', 3],
+  ];
+  return {
+    format: 'shelf-pilot/review-v1',
+    plan: {
+      topic: ('经营复盘 · ' + clean(source) + ' · ' + scope).slice(0, 180),
+      concurrency: 3,
+      sources: docs.map(([name, lines], i) => ({
+        name,
+        text: ['# ' + clean(scope), ...lines, ...(!i && citation ? [citation] : [])].join('\n'),
+      })),
+      agents: roles.map(([name, kind, required, query, limit], i) => ({
+        id: 'a' + (i + 1),
+        name,
+        kind,
+        required,
+        query,
+        limit,
+        doc: i,
+        deps: [],
+      })),
+    },
+  };
+}
