@@ -1,25 +1,11 @@
 // Map line-level sales exports to a calendar ledger. Raw document numbers are
 // used only inside their business day; no other source columns are retained.
+const eventDates = ['业务日期', '发生日期', '交易日期', '销售日期', '交易时间', 'invoicedate', '日期', 'date'];
+const paymentDates = ['支付时间', '付款时间', '订单支付时间', '支付日期', '付款日期', 'paidat'];
+const refundDates = ['退款时间', '退款成功时间', '退款日期', '冲销日期', 'refundedat', 'refunddate'];
+const orderDates = ['下单日期', '下单时间', '订单日期', 'orderdate', 'createdat'];
 export const fields = {
-  date: [
-    '业务日期',
-    '销售日期',
-    '交易日期',
-    '发生日期',
-    '下单日期',
-    '支付时间',
-    '付款时间',
-    '订单支付时间',
-    '下单时间',
-    '交易时间',
-    '订单日期',
-    '日期',
-    'invoicedate',
-    'orderdate',
-    'date',
-    'paidat',
-    'createdat',
-  ],
+  date: [...eventDates, ...paymentDates, ...refundDates, ...orderDates],
   invoice: [
     '单据号',
     '订单编号',
@@ -104,19 +90,10 @@ export const fields = {
     'region',
     'shippingcountry',
   ],
-  kind: [
-    '类型',
-    '交易类型',
-    '业务类型',
-    '收支类型',
-    '单据类型',
-    '订单状态',
-    '交易状态',
-    'status',
-    'type',
-    'kind',
-    'financialstatus',
-  ],
+  kind: ['交易类型', '业务类型', '收支类型', '单据类型', '类型', 'type', 'kind', 'transactiontype'],
+  status: ['订单状态', '交易状态', '状态', 'status', 'orderstatus', 'transactionstatus'],
+  payment: ['支付状态', '付款状态', 'paymentstatus', 'financialstatus'],
+  refund: ['退款状态', '退货状态', 'refundstatus', 'returnstatus'],
 };
 export const fieldLabels = {
   date: '业务日期',
@@ -127,7 +104,10 @@ export const fieldLabels = {
   amount: '商品行金额',
   price: '成交单价',
   market: '市场',
-  kind: '类型或状态',
+  kind: '交易类型',
+  status: '订单状态',
+  payment: '支付状态',
+  refund: '退款状态',
 };
 export const currencies = ['CNY', 'GBP', 'USD', 'EUR'];
 const clean = (value) => String(value ?? '').trim();
@@ -138,12 +118,18 @@ const key = (v) =>
     .replace(/[\s._/／-]/g, '');
 export function suggest(headers) {
   const h = headers.map(key);
-  return Object.fromEntries(
+  const mapping = Object.fromEntries(
     Object.entries(fields).map(([name, values]) => {
       const index = values.map((x) => h.indexOf(key(x))).find((i) => i >= 0);
       return [name, index ?? -1];
     }),
   );
+  // Do not put a refund on the original payment date. Mixed exports without
+  // one business-date column require the operator to choose the date basis.
+  const contains = (names) => names.some((name) => h.includes(key(name)));
+  if (!contains(eventDates) && contains(refundDates) && (contains(paymentDates) || contains(orderDates)))
+    mapping.date = -1;
+  return mapping;
 }
 export function parseDelimited(text, delimiter) {
   text = text.replace(/^\ufeff/, '');
@@ -245,7 +231,10 @@ function idOf(value) {
   return s;
 }
 function numeric(value, currency) {
-  const s = clean(value).normalize('NFKC');
+  const s = clean(value)
+    .normalize('NFKC')
+    .replaceAll('−', '-')
+    .replace(/^([+-])([¥$£€])\s*/, '$2$1');
   const indicated = { '¥': 'CNY', $: 'USD', '£': 'GBP', '€': 'EUR' }[s[0]];
   if (indicated && indicated !== currency) throw Error('金额符号与所选币种不同');
   const number = s.replace(/^[¥$£€]\s*/, '');
@@ -254,6 +243,54 @@ function numeric(value, currency) {
   const n = Number(number.replaceAll(',', ''));
   if (!Number.isFinite(n)) throw Error('数值超出范围');
   return n;
+}
+
+// A sale row can carry the status of a separate after-sales request.
+// The request itself never creates a second ledger line.
+function statusOf(value, refundColumn = false) {
+  const s = clean(value)
+    .toLowerCase()
+    .replace(/[\s_-]/g, '');
+  if (!s) return '';
+  if (
+    /^(未付款|未支付|未成交|待付款|待支付|支付中|付款中|支付失败|交易关闭|已关闭|已取消|取消未付|已作废|取消|处理中|待处理|pending|unpaid|cancelled|canceled|void|voided)$/.test(
+      s,
+    )
+  )
+    return refundColumn ? 'hold' : 'skip';
+  if (
+    /^(退款中|退款申请中|退款处理中|退款审核中|退货中|退款失败|退款关闭|已拒绝|refunding|refundpending|pendingrefund)$/.test(
+      s,
+    )
+  )
+    return 'hold';
+  if (/^(无退款|未退款|无售后|未申请|无|none|notrefunded)$/.test(s)) return 'none';
+  if (
+    /^(退款|已退款|退款成功|退货|冲销|冲正|退货退款|退货成功|refund|refunded|credit|return|reversal|cancellation)$/.test(
+      s,
+    )
+  )
+    return 'credit';
+  if (
+    /^(销售|销售单|成交|交易成功|已完成|已付款|已支付|支付成功|已发货|已签收|待发货|已成交|收款|正常|订单|支付|成功|sale|paid|completed|success|payment)$/.test(
+      s,
+    )
+  )
+    return refundColumn ? 'credit' : 'sale';
+  throw Error('状态未识别，请将状态明确为销售或冲销');
+}
+
+function transaction(pick) {
+  const kind = statusOf(pick('kind'));
+  const states = [kind, statusOf(pick('status')), statusOf(pick('payment'))];
+  if (states.includes('skip')) return null;
+  const refund = statusOf(pick('refund'), true);
+  const sale = states.includes('sale');
+  const credit =
+    kind === 'credit' || (kind !== 'sale' && states.includes('credit')) || (!sale && refund === 'credit');
+  const hold = refund === 'hold' || states.includes('hold');
+  if ((hold && (credit || !sale)) || (credit && refund === 'none')) return null;
+  return { credit, hold };
 }
 export function summarizeBook(book) {
   let gross = 0,
@@ -320,43 +357,28 @@ export function makeBook(table, { mapping, offset = 0, currency = 'CNY', partial
       if (row.length > table[offset].length && row.slice(table[offset].length).some((x) => clean(x)))
         throw Error('列数超过表头，含千分位的金额请加双引号');
       const pick = (f) => (has(f) ? row[m[f]] : undefined);
-      const kind = clean(pick('kind')).toLowerCase().replace(/\s/g, '');
-      const date = day(pick('date'));
-      if (
-        /^(?:未付款|未支付|交易关闭|待付款|退款中|退款申请中|已关闭|已取消|已作废|取消|pending|unpaid|cancelled|canceled|void|voided)$/.test(
-          kind,
-        )
-      ) {
+      const posting = transaction(pick);
+      if (!posting) {
+        // Unpaid orders commonly have a blank payment timestamp.
+        if (clean(pick('date'))) skippedDays.add(day(pick('date')));
         skipped++;
-        skippedDays.add(date);
         continue;
       }
+      const date = day(pick('date'));
       const invoice = idOf(pick('invoice')),
         sku = idOf(pick('sku'));
       const area = clean(pick('market')) || '未标注';
-      const customerCredit =
-        /^(?:退款|已退款|退款成功|退货|冲销|冲正|退货退款|退货成功|refund|refunded|credit|return|reversal|cancellation)$/.test(
-          kind,
-        );
-      if (
-        kind &&
-        !customerCredit &&
-        !/^(?:销售|销售单|成交|交易成功|已完成|已付款|已支付|支付成功|已发货|已签收|待发货|已成交|收款|正常|订单|支付|sale|paid|completed|success|payment)$/.test(
-          kind,
-        )
-      )
-        throw Error('状态未识别，请将状态明确为销售或冲销');
       const units = numeric(pick('qty'), currency);
       if (!Number.isSafeInteger(units) || Math.abs(units) > 100000000) throw Error('件数须为合理整数');
       const amount = has('amount') ? numeric(pick('amount'), currency) : numeric(pick('price'), currency) * units;
       const value = Math.round((Math.abs(amount) + Math.abs(amount) * Number.EPSILON) * 100);
       if (!Number.isSafeInteger(value)) throw Error('单行金额超出精度范围');
-      if (!value) {
+      const credit = posting.credit || units < 0 || amount < 0;
+      if (!value || (posting.hold && credit)) {
         skipped++;
         skippedDays.add(date);
         continue;
       }
-      const credit = customerCredit || units < 0 || amount < 0;
       if (!credit && !units) throw Error('销售件数应大于零');
       if (!days.has(date)) days.set(date, { date, rows: [], doc: new Map(), seen: new Set() });
       const bucket = days.get(date);

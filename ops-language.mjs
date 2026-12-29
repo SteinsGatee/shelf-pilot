@@ -99,7 +99,7 @@ function marketFor(book, text) {
       text,
     );
   const across =
-    /各国|国家排行|按地区|按区域|各地区|分国别|分地区|哪些国家|哪个国家|哪个市场|哪些市场|按国家|按市场|国家排名|市场排名|分国家|分市场|各市场|各个国家|国家分布|市场分布|TOP (COUNTR|MARKET)|BY (COUNTRY|MARKET)/.test(
+    /(?:哪[个些几]?|各个?|所有|不同|按|分)(?:销售|成交|海外)?(?:地区|区域|市场|国家)|各国|分国别|(?:地区|区域|市场|国家)(?:排行|排名|分布)|TOP (COUNTR|MARKET)|BY (COUNTRY|MARKET)/.test(
       text,
     );
   return { name: reset || across ? null : undefined, across };
@@ -225,6 +225,11 @@ function productsFor(book, text) {
 }
 
 function unsupported(q) {
+  if (/退货率|退款率|退单率|退货比例|订单取消率|RETURN RATE|REFUND RATE/.test(q))
+    return '缺少冲销与原销售单的对应关系，无法计算同批订单的退货率。可以查询冲销额占同期销售额的比例。';
+  if (/地址|手机号|电话|收件人|收货人|联系方式|客户名单|买家姓名|邮箱|EMAIL|E-MAIL|ADDRESS|PHONE NUMBER/.test(q))
+    return '账本只保留交易、商品、日期和市场，不包含买家身份或联系方式。';
+  if (/天气|下雨|气温|WEATHER|TEMPERATURE/.test(q)) return '交易流水没有天气记录。可以查询这一天的经营简报。';
   if (/利润|盈利|亏损|亏了|毛利|净利|成本|赚钱|赚了|赚多少|赚的|PROFIT|COST|MARGIN/.test(q))
     return '核算利润还缺商品成本、履约费、税费和平台费用。可以先查净销售额。';
   if (/广告|投放|投流|投产|ROAS|ROI|AD SPEND|CPA\b/.test(q))
@@ -247,7 +252,7 @@ function unsupported(q) {
 
 function detect(q, hasProduct, across) {
   if (
-    /一起买|一块买|搭配|交叉销售|购买组合|组合购|组合卖|常见组合|一起购|配对|关联规则|常搭|组合销售|关联购买|连带|同单|捆绑|搭售|一起卖|共购|同购|一起下单|同时买|组合推荐|凑单|关联商品|BUNDLE|PAIR|BOUGHT TOGETHER|CROSS[- ]?SELL|CO.PURCHASE|BASKET ANALYSIS/.test(
+    /一起买|一块买|搭配|交叉销售|购买组合|组合购|组合卖|常见组合|一起购|配对|关联规则|常搭|组合销售|关联购买|连带|同单|捆绑|搭售|一起卖|共购|同购|一起下单|同时买|组合推荐|组合展示|组合陈列|打包卖|凑单|关联商品|BUNDLE|PAIR|BOUGHT TOGETHER|CROSS[- ]?SELL|CO.PURCHASE|BASKET ANALYSIS/.test(
       q,
     )
   )
@@ -267,14 +272,14 @@ function detect(q, hasProduct, across) {
   )
     return 'market';
   if (
-    /异常|哪里有问题|诊断|大单|最大订单|最大一单|最大单|集中度|异动|波动大|预警|出问题|有问题|哪天|哪一天|风险|反常|ANOMAL|UNUSUAL|SPIKE|OUTLIER|RISK/.test(
+    /异常|哪里有问题|诊断|大单|大额订单|大的订单|大订单|最大订单|最大一单|最大单|集中度|异动|波动大|预警|出问题|有问题|哪天|哪一天|风险|反常|ANOMAL|UNUSUAL|SPIKE|OUTLIER|RISK/.test(
       q,
     )
   )
     return 'anomaly';
   if (hasProduct) return 'product';
   if (
-    /哪[个款些种几].{0,4}(商品|货号|款|单品|SKU|产品)|哪款|哪件|商品排行|畅销|爆款|滞销|卖得最|卖的最|最热销|热卖|卖得好|卖的好|爆品|增长最快|最大增量|最好卖|好卖|单品贡献|卖最多|新品|首售|新款|排行|排名|前[一二两三四五六七八九十\d]+|TOP\s*\d*|BEST SELL|RANK|WINNERS|LOSERS|BEST[- ]?SELL|TOP PRODUCTS/.test(
+    /(?:最[高低多少好差]|最[畅滞]销|最[热好]卖)的?(?:[一二两三四五六七八九十\d]+\s*[件个款种]?)?(?:商品|货号|单品|SKU|产品|款)|哪[个款些种几].{0,4}(商品|货号|款|单品|SKU|产品)|哪款|哪件|商品排行|畅销|爆款|滞销|卖得最|卖的最|最热销|热卖|卖得好|卖的好|爆品|增长最快|最大增量|最好卖|好卖|单品贡献|卖最多|新品|首售|新款|排行|排名|前[一二两三四五六七八九十\d]+|TOP\s*\d*|BEST SELL|RANK|WINNERS|LOSERS|BEST[- ]?SELL|TOP PRODUCTS/.test(
       q,
     )
   )
@@ -302,14 +307,21 @@ export function interpretOps(book, settings, question, previous) {
   if (missing) return { error: missing, intent: 'unsupported', settings: base };
   const time = datesFor(book, base, q);
   if (time.error) return { error: time.error, settings: base };
-  const region = marketFor(book, time.text);
-  if (region.error) return { error: region.error, settings: base };
-  const next = { end: time.end, span: time.span, market: region.name === undefined ? base.market : region.name };
-  if (next.market && !book.markets.includes(next.market))
-    return { error: '请选择账本中已有的市场。', settings: base };
   const products = productsFor(book, time.text);
   if (products.error) return { ...products, settings: base };
   const { ids } = products;
+  // A catalog code such as UK-001 is evidence for a product, not a country.
+  let marketText = time.text;
+  for (const id of ids) marketText = marketText.replaceAll(norm(id), ' ');
+  const region = marketFor(book, marketText);
+  if (region.error) return { error: region.error, settings: base };
+  const next = {
+    end: time.end,
+    span: time.span,
+    market: region.name === undefined ? base.market : region.name,
+  };
+  if (next.market && !book.markets.includes(next.market))
+    return { error: '请选择账本中已有的市场。', settings: base };
   const ref =
     /这款|那个商品|该款|这个商品|这件|这支|这个货号|该商品|本款|此款|它|该货号|这件货|这款SKU|THIS (PRODUCT|SKU|ITEM)|\bIT\b/.test(
       q,

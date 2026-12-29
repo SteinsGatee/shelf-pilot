@@ -293,8 +293,13 @@ export function toCrew(r, source, tasks = []) {
   ];
   if (!r.coverage.full || !r.coverage.previousFull)
     checks.push('复核 · 存在无记录日或不完整日，需先核对营业和导出范围。');
+  // Crew Lab indexes sentences. Keep each signal and its numbers in the same quotation.
+  const evidence = (text) =>
+    clean(text)
+      .replace(/[。！？!?]+$/u, '')
+      .replace(/[。！？!?]+/gu, '，');
   for (const signal of r.signals.slice(0, 8))
-    checks.push('复核 · ' + clean(signal.title) + '。' + clean(signal.detail));
+    checks.push('复核 · ' + evidence(signal.title) + '，' + evidence(signal.detail) + '。');
   const open = tasks.filter(
     (t) =>
       t.state !== 'done' &&
@@ -302,8 +307,11 @@ export function toCrew(r, source, tasks = []) {
       t.settings.span === r.span &&
       t.settings.market === r.market,
   );
-  const actions = open.length ? open.map((t) => t.title + '，' + t.action) : r.signals.map((s) => s.action);
-  const proposals = [...new Set(actions.map(clean))].slice(0, 12).map((a) => '行动 · ' + a);
+  const actions = (open.length ? open : r.signals).map((s) => {
+    const label = s.date && !s.title.includes(s.date) ? s.date + ' ' + s.title : s.title;
+    return '行动 · ' + evidence(label) + '，' + evidence(s.action) + '。';
+  });
+  const proposals = [...new Set(actions)].slice(0, 12);
   if (!proposals.length) proposals.push('行动 · 核对源报表与单据汇总，确认当前选区。');
   const citation = source.startsWith('UCI')
     ? 'Chen, D. (2015). Online Retail · UCI · https://doi.org/10.24432/C5BW33 · CC BY 4.0 https://creativecommons.org/licenses/by/4.0/ · 已筛选、去标识并汇总。'

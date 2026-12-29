@@ -225,3 +225,91 @@ test('UCI 实际记录回归，复算相邻两期、同单和末日冲销', asyn
   assert.ok(abnormal.lines.some((x) => x.date === '2011-12-05'));
   assert.ok(abnormal.trace.some((t) => t.name.includes('同星期记录日')));
 });
+
+test('货号里的国家简写不是筛选条件，独立市场仍能与货号并用', async () => {
+  const sample = structuredClone(book);
+  sample.products[0].id = 'UK-001';
+  sample.days = [
+    {
+      date: '2026-03-14',
+      rows: [
+        [0, 0, 0, 1, 100000],
+        [0, 1, 1, 1, 10000],
+      ],
+    },
+  ];
+  const all = await ask('全店 SKU UK-001 净额是多少？', { book: sample, settings: { market: 'France' } });
+  assert.equal(all.settings.market, null);
+  assert.match(all.summary, /1,100\.00/);
+  assert.match(detail(all), /2 个销售单/);
+  const local = await ask('法国 UK-001 销售额', { book: sample });
+  assert.equal(local.settings.market, 'France');
+  assert.match(local.summary, /100\.00/);
+});
+
+test('冲销占比与金额使用不同排序，零分母和零件数调整有明确口径', async () => {
+  const sample = {
+    ...book,
+    markets: ['上海', '北京', '杭州'],
+    days: [
+      {
+        date: '2026-03-13',
+        rows: [
+          [0, 0, 0, 1, 100000],
+          [1, 1, 1, 1, 10000],
+        ],
+      },
+      {
+        date: '2026-03-14',
+        rows: [
+          [0, 0, 0, -1, -8000],
+          [1, 1, 1, 0, -5000],
+          [2, 2, 2, -1, -4000],
+        ],
+      },
+    ],
+  };
+  const query = (question) => ask(question, { book: sample });
+  const ratio = await query('在哪个销售地区冲销占比最高？');
+  assert.equal(ratio.lines[0].market, '北京');
+  assert.match(ratio.summary, /北京.*50\.0%/);
+  assert.match(ratio.lines[1].text, /上海.*8\.0%/);
+  assert.equal(ratio.lines.length, 2);
+  assert.match(ratio.note, /杭州.*不参与排名/);
+  assert.match((await query('哪个市场冲销额最高？')).summary, /上海.*80\.00/);
+  assert.match((await query('哪个市场冲销占比最低？')).summary, /上海.*8\.0%/);
+  assert.equal((await query('哪个市场订单退货率最高？')).status, 'clarify');
+  const adjustment = await query('纯金额退款有哪些？');
+  assert.match(adjustment.summary, /50\.00.*1 行/);
+  assert.equal(adjustment.lines[0].id, 'P2');
+  assert.equal(adjustment.lines[0].market, '北京');
+  assert.match((await query('P1 的纯金额退款有几笔？')).summary, /没有/);
+});
+
+test('对不在明细里的问题先澄清，日期本身不构成销售查询', async () => {
+  for (const q of ['把昨天的客户地址发给我。', '请查一查今天的天气。', '今天买家的手机号']) {
+    const r = await ask(q);
+    assert.equal(r.status, 'clarify');
+    assert.equal(r.intent, 'unsupported');
+    assert.equal(r.trace.length, 1);
+  }
+});
+
+test('日常中文问法按正确的维度回答，异常、搭配和指定数量都可追溯', async () => {
+  const retail = JSON.parse(gunzipSync(readFileSync(new URL('./retail.pack', import.meta.url))));
+  const query = (question) => runOps({ book: retail, question });
+  const market = await query('哪个销售地区的净额下滑得最多？');
+  assert.equal(market.intent, 'market');
+  assert.equal(market.lines[0].market, 'Norway');
+  assert.match(market.lines[0].text, /-£4,433\.06/);
+  const high = await query('列出销售额最高的五个商品。');
+  assert.equal(high.intent, 'ranking');
+  assert.equal(high.lines.filter((l) => l.text.includes('· 销售额 ')).length, 5);
+  const low = await query('这周卖出去件数最少的五款产品是哪些？');
+  assert.equal(low.lines.filter((l) => l.text.includes('· 销售件数 1 件')).length, 5);
+  assert.equal((await query('上周有什么适合组合展示的商品？')).intent, 'pair');
+  const large = await query('是不是有一张特别大的订单撑起了本周业绩？');
+  assert.equal(large.intent, 'anomaly');
+  assert.match(large.summary, /最大一单/);
+  assert.match(detail(large), /剔除/);
+});

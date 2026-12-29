@@ -153,7 +153,12 @@ function summarize(book, range, focus = null) {
       }
     }
     if (recent)
-      history.set(date, { date, observed: rows.length > 0, partial: partial.has(date), ...metrics(day.values) });
+      history.set(date, {
+        date,
+        observed: rows.length > 0,
+        partial: partial.has(date),
+        ...metrics(day.values),
+      });
   }
   if (focus !== null) {
     if (!seen) return null;
@@ -486,7 +491,7 @@ function insights(r, largest, reversal) {
       const kind = label + (up ? '增长' : '拖累');
       const subject = product ? row.id + ' · ' + row.name : row.name;
       const creditDriven = -dir * row.delta.credit > dir * row.delta.gross;
-      const detail = `销售额 ${change(row.delta.gross)}，冲销额 ${change(row.delta.credit)}。销售单 ${row.previous.orders} → ${row.current.orders}。`;
+      const detail = `销售额变化 ${change(row.delta.gross)}，冲销额变化 ${change(row.delta.credit)}。销售单 ${row.previous.orders} → ${row.current.orders}。`;
       const action = creditDriven
         ? '对照冲销明细和原单，区分跨期冲销与当期销售变化。'
         : up
@@ -496,7 +501,7 @@ function insights(r, largest, reversal) {
         (product ? 'sku-' : 'market-') + (up ? 'up' : 'down'),
         kind,
         up ? 'low' : 'medium',
-        `${subject} 净额 ${change(row.delta.net)}`,
+        `${subject} 净额变化 ${change(row.delta.net)}`,
         detail,
         action,
         { current: row.current, previous: row.previous, delta: row.delta },

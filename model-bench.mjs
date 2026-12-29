@@ -23,6 +23,23 @@ const checks = [
   ['同单搭配', '上周有什么适合组合展示的商品？'],
   ['市场分析', '哪个销售地区的净额下滑得最多？'],
   ['需要补充', '请查一查今天的天气。'],
+  // Additional wording from everyday operations, including out-of-scope requests.
+  ['经营简报', '把法国市场这两周的净销售额报给我。'],
+  ['差异拆解', '和上一期比，单量和客单价分别拉动了多少钱？'],
+  ['单品分析', '货号 23843 在 2011 年 12 月 9 日卖得如何？'],
+  ['冲销核查', '哪个市场冲销占比最高？'],
+  ['同单搭配', '22086 与 22910 的共购提升度是多少？'],
+  ['市场分析', '如果按区域排，哪里的订单数最多？'],
+  ['待办建议', '给我一份今天优先排查的清单。'],
+  ['异常诊断', '是不是有一张特别大的订单撑起了本周业绩？'],
+  ['商品排行', '最近 14 天销量排名前三的是哪几款？'],
+  ['需要补充', '这个月的毛利是多少？'],
+  ['需要补充', '库存够不够撑到下周？'],
+  ['需要补充', '广告投产达标了吗？'],
+  ['异常诊断', '过去四周有哪一天突然卖得特别好？'],
+  ['冲销核查', '查一下英国昨天有哪些纯金额退款。'],
+  ['商品排行', '这周卖出去件数最少的五款产品是哪些？'],
+  ['市场分析', '对比各国，哪个地方拉动了最多的净销售额？'],
 ];
 if (!process.argv[2]) throw Error('用法：node model-bench.mjs 本机模型.gguf');
 const start = performance.now();
@@ -53,7 +70,7 @@ try {
     setupMs,
     correct: results.filter((x) => x.expected === x.predicted).length,
     total: checks.length,
-    medianMs: (times[7] + times[8]) / 2,
+    medianMs: (times[Math.floor((times.length - 1) / 2)] + times[Math.floor(times.length / 2)]) / 2,
     p95Ms: times[Math.ceil(times.length * 0.95) - 1],
     peakProcessMiB: Math.round(process.resourceUsage().maxRSS / 1024),
   };

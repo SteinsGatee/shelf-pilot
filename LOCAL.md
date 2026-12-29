@@ -33,16 +33,22 @@ node serve.mjs "$MODEL"
 
 ### 中文选工具的实测
 
-同一台 Apple M3、16 GB 内存、Node 24.24.0，使用 Metal。预热一次后依次完成 [16 个固定中文问题](model-bench.mjs)，用候选名称进行约束解码。最后还实际调用了一次简报和一次待办分析。每个模型各自运行一个进程，表中是一次本机运行的记录。
+同一台 Apple M3、16 GB 内存、Node 24.24.0，使用 Metal。预热一次后依次完成 [32 个固定中文问题](model-bench.mjs)，用候选名称进行约束解码。最后还实际调用了一次简报和一次待办分析。每个模型各自运行一个进程，表中是一次本机运行的记录。
 
 | 模型和量化 | 原始选择命中 | 选择耗时中位数 | 进程峰值 RSS |
 | --- | ---: | ---: | ---: |
-| [Qwen3 0.6B Q8_0](https://huggingface.co/Qwen/Qwen3-0.6B-GGUF) | 15 / 16 | 502 ms | 1,369 MiB |
-| [Qwen2.5 1.5B Q4_K_M](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF) | 14 / 16 | 525 ms | 1,608 MiB |
-| [IBM Granite 3.3 2B Q4_K_M](https://huggingface.co/ibm-granite/granite-3.3-2b-instruct-GGUF) | 14 / 16 | 3,426 ms | 2,076 MiB |
-| [SmolLM2 360M Q8_0](https://huggingface.co/HuggingFaceTB/SmolLM2-360M-Instruct-GGUF) | 2 / 16 | 752 ms | 928 MiB |
+| [Qwen3 0.6B Q8_0](https://huggingface.co/Qwen/Qwen3-0.6B-GGUF) | 23 / 32 | 489 ms | 1,481 MiB |
+| [Qwen2.5 1.5B Q4_K_M](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF) | 25 / 32 | 616.5 ms | 1,410 MiB |
+| [IBM Granite 3.3 2B Q4_K_M](https://huggingface.co/ibm-granite/granite-3.3-2b-instruct-GGUF) | 27 / 32 | 2,047 ms | 2,504 MiB |
+| [SmolLM2 360M Q8_0](https://huggingface.co/HuggingFaceTB/SmolLM2-360M-Instruct-GGUF) | 3 / 32 | 681 ms | 920 MiB |
 
-这组题只比较中文工具选择。机器当时还在进行构建和浏览器测试，延时受负载影响，进程 RSS 不等于整机或统一显存用量。实际助手还会校验日期、货号、市场和适用范围，模型选择与明确条件冲突时会在轨迹中标出。四次运行的默认周报净额均为 £361,712.98。
+[逐题回放与练习](https://steinsgatee.github.io/agent-learning/agent-dojo/clinic.html) · [128 次原始选择](https://github.com/SteinsGatee/agent-learning/blob/main/docs/agent-dojo/route-data.mjs)
+
+这组题只比较中文工具选择。计时从单次 `model.choose` 调用开始，包含创建输出约束和本机推理，不包括权重载入与交易核算。四个模型独立回答相同的 32 条问题，不能把 128 次选择当成 128 道独立试题。题目用于开发与回归，不代表未见问题上的正确率。
+
+例如询问「哪个销售地区的净额下滑得最多？」时，三个模型选了差异拆解，另一个选了经营简报。浏览器现在会识别销售地区并按净额变化排序。对照练习中修订前后的无模型规则分别命中 25 道和 32 道，只检查工具分类。对于退款占比等问题，还需独立核实分母、时间区间与可比较市场。
+
+机器当时还在进行构建和浏览器测试，延时受负载影响，进程 RSS 不等于整机或统一显存用量。实际助手还会校验日期、货号、市场和适用范围，模型选择与明确条件冲突时会在轨迹中标出。四次运行的默认周报净额均为 £361,712.98。
 
 ## 把六个工具交给 Claude Code
 

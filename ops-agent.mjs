@@ -36,7 +36,9 @@ function rankRows(rows, q, metric = dimension(q)) {
   const { falling, rising, compare } = changeIntent(q);
   const newOnly = /新品|首售|新款|NEW PRODUCT/.test(q);
   const low = /最低|最少|垫底|最差|滞销|末位|BOTTOM|LOWEST/.test(q);
-  const requested = quantity(q.match(/(?:前\s*|TOP\s*|BOTTOM\s*)([一二两三四五六七八九十]|\d{1,3})/i)?.[1]);
+  const requested = quantity(
+    q.match(/(?:前|TOP|BOTTOM|最[高低多少好差]的?)\s*([一二两三四五六七八九十]|\d{1,3})(?!\d)/i)?.[1],
+  );
   const take = Math.min(10, requested || 3);
   const value = (r) => (compare ? r.delta : r.current)[metric];
   const include = (r) =>
@@ -48,7 +50,9 @@ function rankRows(rows, q, metric = dimension(q)) {
         : rising
           ? value(r) > 0
           : value(r) !== 0
-      : r.current.gross || r.current.credit);
+      : metric === 'net'
+        ? r.current.gross || r.current.credit
+        : r.current.orders > 0);
   const list = sorted(rows.filter(include), (r) =>
     compare ? (falling ? -value(r) : rising ? value(r) : Math.abs(value(r))) : low ? -value(r) : value(r),
   );
@@ -466,7 +470,11 @@ export async function runOps({ book, settings = {}, question = '', focus, model 
     if (compare) notes.push('变化按绝对金额或数量排序，比较期为 ' + prior + '。');
     if (ranking.newOnly) notes.push('首售只表示本选区首次记录。');
   }
-  if (/大单|最大订单|最大一单|最大单|集中度/.test(q) && !selected && intent === 'anomaly') {
+  if (
+    /大单|大额订单|大的订单|大订单|最大订单|最大一单|最大单|集中度/.test(q) &&
+    !selected &&
+    intent === 'anomaly'
+  ) {
     const days = await use(
       '核查最大订单贡献',
       () =>
@@ -556,6 +564,57 @@ export async function runOps({ book, settings = {}, question = '', focus, model 
       output.suggestions = compare
         ? ['哪些商品拖累最大？', '按国家看变化', '先做哪三件事？']
         : ['拆解上期净额差异', '最近冲销集中在哪些商品？', '下一步先查什么？'];
+  } else if (intent === 'credit' && /纯金额|仅金额|只有金额|无件数|不退货退款/.test(q)) {
+    const rows = await use(
+      '核对零件数冲销行',
+      () => {
+        const result = [];
+        transactions(book, r, (date, p, b, m, units, amount) => {
+          const id = book.products[p].id;
+          if (units === 0 && amount < 0 && (!preferred || id === preferred))
+            result.push({ date, id, market: book.markets[m], credit: -amount });
+        });
+        return sorted(result, (row) => row.credit);
+      },
+      (rows) => rows.length + ' 条零件数冲销',
+    );
+    const total = rows.reduce((sum, row) => sum + row.credit, 0);
+    output.summary = rows.length
+      ? '纯金额冲销共 ' + money(total) + '，涉及 ' + rows.length + ' 行。'
+      : '当前范围没有标记为 0 件的纯金额冲销。';
+    for (const { date, id, market, credit } of rows.slice(0, 5))
+      link([date, market, id, money(credit)].join(' · '), { date, id, market });
+    notes.push('只统计件数为零的负金额行。' + (rows.length > 5 ? '按金额列出前 5 行。' : ''));
+  } else if (intent === 'credit' && plan.across && /占比|占销售额|比例|比率|冲销率|百分比/.test(q)) {
+    const all = (selected || r).markets;
+    const low = /最低|最小|最少/.test(q);
+    const markets = await use(
+      '按各市场冲销额与销售额的比例排序',
+      () =>
+        sorted(
+          all.filter((row) => row.current.gross > 0),
+          (row) => row.current.creditRate * (low ? -1 : 1),
+        ),
+      (rows) => rows.length + ' 个市场有销售基数',
+    );
+    output.summary = markets.length
+      ? '冲销占比最' +
+        (low ? '低' : '高') +
+        '的是 ' +
+        markets[0].name +
+        '，为 ' +
+        percent(markets[0].current.creditRate) +
+        '。'
+      : '所查市场都没有同期销售额，无法计算冲销占比。';
+    for (const { name, current: x } of markets.slice(0, 5))
+      link(
+        name + ' · 冲销 ' + money(x.credit) + ' ÷ 销售额 ' + money(x.gross) + ' = ' + percent(x.creditRate) + '。',
+        { market: name, ...(preferred ? { id: preferred } : {}) },
+      );
+    const excluded = all.filter(({ current: x }) => x.credit && !x.gross);
+    if (excluded.length)
+      notes.push(excluded.map((x) => x.name).join('、') + ' 有冲销但没有同期销售额，不参与排名。');
+    notes.push('冲销按发生日统计，占比可能超过 100%，不能据此计算订单退货率。');
   } else if (intent === 'credit' && plan.across) {
     const markets = await use(
       '核对市场冲销',

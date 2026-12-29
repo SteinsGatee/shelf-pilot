@@ -76,12 +76,130 @@ test('bad dates, pending, unrecognized states and missing fields never count as 
     /单据/,
   );
 });
+test('transaction type does not override unpaid orders or a pending refund', async () => {
+  const text = [
+    '业务日期,订单号,SKU,件数,行金额,交易类型,订单状态',
+    '2026-12-25,1,A01,1,80,销售,已支付',
+    '2026-12-25,2,B02,1,150,销售,未支付',
+    '2026-12-26,3,C03,1,50,退款,退款中',
+  ].join('\n');
+  const [sheet] = await openTables(Buffer.from(text), '订单.csv');
+  const { stats, quality, problems } = report(sheet.data);
+  assert.deepEqual(problems, []);
+  assert.equal(stats.orders, 1);
+  assert.equal(stats.cancellations, 0);
+  assert.equal(stats.net, 8000);
+  assert.equal(quality.excluded.skipped, 2);
+  assert.deepEqual(quality.emptyDates, ['2026-12-26']);
+});
+test('separate payment and refund states preserve the original sale and post only completed credit lines', () => {
+  const result = report([
+    ['业务日期', '订单编号', '货号', '件数', '商品行金额', '交易类型', '支付状态', '退款状态'],
+    ['2026-12-25', 'P1', 'A', 1, 80, '销售', '已支付', '退款中'],
+    ['2026-12-25', 'P1', 'B', 1, 20, '销售', '已支付', '未退款'],
+    ['2026-12-25', 'P2', 'B', 1, 120, '销售', '未支付', ''],
+    ['2026-12-26', 'R1', 'A', 1, 80, '退款', '已支付', '退款处理中'],
+    ['2026-12-27', 'R1', 'A', 1, 80, '退款', '已支付', '退款成功'],
+    ['2026-12-27', 'R2', 'B', 0, 5, '冲销', '', ''],
+  ]);
+  assert.deepEqual(result.problems, []);
+  assert.equal(result.stats.gross, 10000);
+  assert.equal(result.stats.credit, 8500);
+  assert.equal(result.stats.net, 1500);
+  assert.equal(result.stats.orders, 1);
+  assert.equal(result.stats.cancellations, 2);
+  assert.deepEqual(
+    result.book.days.map((d) => d.date),
+    ['2026-12-25', '2026-12-27'],
+  );
+  assert.equal(analyze(result.book).current.returned, 1);
+});
+test('single status headers, paid original plus pending refund, and refusal of unknown states', () => {
+  for (const title of ['订单状态', '支付状态', '退款状态', '状态', 'Financial Status']) {
+    const status = report([
+      ['日期', '订单号', 'SKU', '数量', '金额', title],
+      ['2026-12-01', 'A', '01', 1, 12, '退款成功'],
+      ['2026-12-02', 'B', '01', 1, 13, '退款中'],
+      ['2026-12-02', 'C', '02', 1, 25, '未知'],
+    ]);
+    assert.equal(status.stats.credit, 1200, title);
+    assert.equal(status.stats.gross, 0, title);
+    assert.deepEqual(status.quality.excluded, { invalid: 1, skipped: 1 });
+  }
+  const mixed = report([
+    ['日期', '订单号', 'SKU', '数量', '金额', '付款状态', '退款状态'],
+    ['2026-12-01', 'A', '01', 1, 12, '已付款', '退款中'],
+    ['2026-12-01', 'B', '01', 1, 13, 'paid', 'refunded'],
+    ['2026-12-02', 'R1', '01', -1, -12, 'paid', 'refund_pending'],
+    ['2026-12-02', 'R2', '01', -1, -13, 'paid', 'refunded'],
+  ]);
+  assert.equal(mixed.stats.gross, 2500);
+  assert.equal(mixed.stats.credit, 1300);
+  assert.equal(mixed.stats.net, 1200);
+  assert.equal(mixed.quality.excluded.skipped, 1);
+});
+test('prefer business date, then payment time; do not guess between mixed sale and refund dates', () => {
+  const paid = report([
+    ['下单日期', '支付时间', '订单号', 'SKU', '数量', '金额', '支付状态'],
+    ['2026-12-25', '2026-12-26 00:05', 'A', '01', 1, 80, '已支付'],
+    ['2026-12-26', '', 'B', '02', 1, 90, '待付款'],
+  ]);
+  assert.deepEqual(paid.problems, []);
+  assert.deepEqual(paid.quality.emptyDates, []);
+  assert.equal(paid.quality.excluded.skipped, 1);
+  assert.equal(paid.book.days[0].date, '2026-12-26');
+  const data = [
+    ['支付时间', '退款时间', '订单号', 'SKU', '数量', '金额', '交易类型'],
+    ['2026-12-26', '2026-12-27', 'R1', '01', 1, 80, '退款'],
+  ];
+  assert.throws(() => report(data), /业务日期/);
+  const spec = headersFor(data);
+  spec.mapping.date = 1;
+  assert.equal(makeBook(data, spec).book.days[0].date, '2026-12-27');
+  assert.equal(
+    report([
+      [...data[0], '业务日期'],
+      [...data[1], '2026-12-28'],
+    ]).book.days[0].date,
+    '2026-12-28',
+  );
+});
+test('accept sign either side of the currency, reject duplicate signs, currency mismatch and malformed amounts', () => {
+  const valid = ['−120.45', '-¥120.45', '−¥120.45', '¥-120.45', '￥−120.45'];
+  const invalid = ['--120', '¥--120', '-¥-120', '¥-+120', '−$120', '¥1,23.20', '¥120a', '¥¥120', ''];
+  const result = report([
+    ['日期', '订单号', '货号', '件数', '行金额'],
+    ...[...valid, ...invalid].map((amount, i) => ['2026-12-25', 'R' + i, 'A', 1, amount]),
+  ]);
+  assert.equal(result.stats.cancellations, valid.length);
+  assert.equal(result.stats.credit, valid.length * 12045);
+  assert.equal(result.stats.gross, 0);
+  assert.equal(result.quality.excluded.invalid, invalid.length);
+});
+test('UCI-style rows without status fields still use signed quantities, not invoice prefixes', () => {
+  const result = report(
+    [
+      ['InvoiceNo', 'StockCode', 'Description', 'Quantity', 'InvoiceDate', 'UnitPrice', 'CustomerID', 'Country'],
+      ['C101', 'A', 'Cup', 2, '2026-12-26', 12.25, '001', 'France'],
+      ['C101', 'B', 'Tea', 3, '2026-12-26', 2, '001', 'France'],
+      ['C102', 'A', 'Cup', -1, '2026-12-27', 12.25, '001', 'France'],
+    ],
+    { currency: 'GBP' },
+  );
+  assert.deepEqual(result.problems, []);
+  assert.equal(result.stats.net, 1825);
+  assert.equal(result.stats.orders, 1);
+  assert.equal(result.stats.cancellations, 1);
+});
 test('manual header mapping and UTC-safe dates', () => {
   const data = [
     ['z', 'w', 'x', 'q', 'b'],
     ['2024-10-10', 'PAID-001', 'PEAR', 2, '4.25'],
   ];
-  const { book } = makeBook(data, { mapping: { date: 0, invoice: 1, sku: 2, qty: 3, amount: 4 }, partial: true });
+  const { book } = makeBook(data, {
+    mapping: { date: 0, invoice: 1, sku: 2, qty: 3, amount: 4 },
+    partial: true,
+  });
   assert.equal(book.days[0].rows[0][4], 425);
   assert.deepEqual(book.quality.partialDates, ['2024-10-10']);
   assert.throws(() => makeBook(data, { mapping: { date: 0, invoice: 1, sku: 1, qty: 3, price: 4 } }), /一个表头/);
@@ -170,4 +288,16 @@ test('Crew Lab handoff keeps exact metrics and only the open actions from the se
   assert.match(text, /first/);
   assert.doesNotMatch(text, /PRIVATE|complete|other shop/);
   assert.equal(data.delivered, undefined);
+});
+
+test('handoff distinguishes a change from a current balance and keeps facts and follow-ups self-contained', async () => {
+  const { toCrew } = await import('./report.mjs');
+  const sample = report(parseDelimited(sampleCsv, ',')).book;
+  const r = analyze(sample, { span: 1 });
+  const decline = r.signals.find((s) => s.id === 'sku-down');
+  assert.match(decline.title, /ABC01.*净额变化 -¥120\.00/);
+  assert.equal(decline.evidence.current.net, -4000);
+  const [_, checks, actions] = toCrew(r, '示例').plan.sources;
+  assert.match(checks.text, /复核 · ABC01.*净额变化 -¥120\.00，销售额变化 -¥80\.00，冲销额变化 \+¥40\.00/);
+  assert.match(actions.text, /行动 · ABC01.*净额变化 -¥120\.00，先按日期/);
 });
