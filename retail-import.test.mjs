@@ -301,3 +301,17 @@ test('handoff distinguishes a change from a current balance and keeps facts and 
   assert.match(checks.text, /复核 · ABC01.*净额变化 -¥120\.00，销售额变化 -¥80\.00，冲销额变化 \+¥40\.00/);
   assert.match(actions.text, /行动 · ABC01.*净额变化 -¥120\.00，先按日期/);
 });
+
+test('Daymark retains the transaction date and time without moving a follow-up back to the historical date', async () => {
+  const { toDaymark } = await import('./report.mjs');
+  const signal = {
+    id: 'abnormal',
+    title: '2011-12-06 12:50 冲销偏高',
+    action: '核对日期',
+    severity: 'high',
+  };
+  const [item] = addAction([], signal, { end: '2011-12-08', span: 7 }, '2026-12-30');
+  assert.ok(toDaymark([item]).includes('- [ ] 2026-12-30 2011-12-06 12:50 冲销偏高 #重要'));
+  assert.ok(toDaymark([{ ...item, due: '' }]).includes('- [ ] 复核 · 2011-12-06 12:50 冲销偏高'));
+  assert.doesNotMatch(toDaymark([{ ...item, state: 'done' }]), /冲销偏高/);
+});

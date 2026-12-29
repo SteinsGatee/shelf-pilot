@@ -238,18 +238,15 @@ export function addAction(tasks, s, settings, now) {
   ];
 }
 
-// Daymark reads Markdown checkboxes as reviewable suggestions. Keep historical
-// dates and times in the description so the operator's own review date wins.
+// Only the first date controls scheduling in a Shelf Pilot handoff. Keep event
+// dates and times in the title so that the reviewer can identify the right day.
 export function toDaymark(tasks) {
   const lines = ['# Shelf Pilot · 经营复核', ''];
   for (const t of tasks.filter((x) => x.state !== 'done')) {
-    const name =
-      clean(t.title)
-        .replace(/\d{4}-\d{2}-\d{2}|\d{1,2}[:：]\d{2}/g, '')
-        .trim() || '复核交易';
+    const name = clean(t.title) || '复核交易';
     const priority = t.severity === 'high' ? ' #重要' : t.severity === 'low' ? ' #可延后' : '';
     lines.push(
-      '- [ ] ' + (t.due ? t.due + ' ' : '') + name + priority,
+      '- [ ] ' + (t.due ? t.due + ' ' : '复核 · ') + name + priority,
       '  依据 · ' +
         t.settings.end +
         ' 截至，' +
