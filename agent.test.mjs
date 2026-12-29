@@ -262,3 +262,21 @@ test('the agent explains an insufficient sample and exports a repeatable validat
   assert.equal(b.status, 'clarify');
   assert.match(b.summary, /4 天/);
 });
+
+test('SKU alternatives do not silently reallocate a new overall budget', async () => {
+  for (const question of [
+    'TENT2 如果从 490 加到 720 元呢',
+    '帐篷广告费再加230元怎么样',
+    'TENT2 投 490 跟 720 元哪个好？',
+  ]) {
+    const r = await ask(question);
+    assert.equal(r.settings.budget, 1200);
+    assert.deepEqual(r.tierComparison, { id: 'TENT2', from: 490, to: 720, skuDelta: 6.74, shopDelta: -271.51 });
+  }
+  const cup = await ask('随行杯投100元和240元的差别');
+  assert.equal(cup.tierComparison.skuDelta, -104.65);
+  assert.equal(cup.tierComparison.shopDelta, -275.32);
+  assert.equal((await ask('对比 100 和 240 元的全店预算')).settings.budget, 240);
+  assert.match(prose(await ask('对比 TENT2 投300元和720元', { settings: { budget: 450 } })), /超过全店预算/);
+  assert.match(prose(await ask('对比 TENT2 投300元和719元')), /没有 ¥719/);
+});

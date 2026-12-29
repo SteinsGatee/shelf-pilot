@@ -1,7 +1,7 @@
 import { validatePolicy } from './validation.mjs';
 import { validateShop, plan } from './planner.mjs';
 import { interpret, labels, reconcile } from './language.mjs';
-import { audit, checkLedger, comparePlans, makeCopy, opportunity, qty, restock, yuan } from './tools.mjs';
+import { audit, checkLedger, comparePlans, delta, makeCopy, opportunity, qty, restock, yuan } from './tools.mjs';
 
 const defaults = { budget: 1200, risk: 0, reserve: 0 };
 const money = (n) => yuan(n, 0);
@@ -319,7 +319,8 @@ export async function runAgent({ shop, question, settings = {}, focus, model = n
       out.lines = ranked.map((item) => ref(item, '退货率 ' + percent(item.returnRate)));
     } else {
       let selectedFlags = flags;
-      if (/断货|库存.*没|缺货|无货|零库存/.test(ask)) selectedFlags = flags.filter((r) => r.code === '无可售');
+      if (/断货|库存.*没|缺货|无货|没有货|零库存/.test(ask))
+        selectedFlags = flags.filter((r) => r.code === '无可售');
       else if (/自然.{0,8}(库存|可售)/.test(ask))
         selectedFlags = p.rows
           .filter((r) => r.options[0].demand >= r.available && r.options[0].demand > 0)
@@ -379,9 +380,21 @@ export async function runAgent({ shop, question, settings = {}, focus, model = n
     out.title = row.name + ' · ' + (row.spend ? '建议投 ' + money(row.spend) : '这次不投广告');
     out.summary =
       '单件贡献 ' + yuan(row.unit) + '，退货率 ' + percent(product.returnRate) + '，' + available(row) + '。';
-    const alt = numbers.length
-      ? choices.find((c) => c.spend === numbers[0])
-      : choices.filter((c) => !c.blocked && c.spend !== row.spend).sort((a, b) => a.loss - b.loss)[0];
+    // SKU amounts refer to alternative spend tiers, never a new store-wide budget.
+    const amounts =
+      slots.delta && numbers.length
+        ? [
+            numbers.length === 2 ? numbers[0] : row.spend,
+            (numbers.length === 2 ? numbers[0] : row.spend) + slots.delta * numbers.at(-1),
+          ]
+        : numbers;
+    if (amounts.some((n) => n < 0 || n > 50000)) return clarify('调整后的单品广告费应在 0–50000 元内。');
+    const alt =
+      amounts.length === 2
+        ? null
+        : amounts.length === 1
+          ? choices.find((c) => c.spend === amounts[0])
+          : choices.filter((c) => !c.blocked && c.spend !== row.spend).sort((a, b) => a.loss - b.loss)[0];
     const notes = [];
     if (/成本|物流|运费|平台费|扣掉/.test(ask)) {
       notes.push(
@@ -398,7 +411,45 @@ export async function runAgent({ shop, question, settings = {}, focus, model = n
           '。',
       );
     }
-    if (numbers.length === 1) {
+    if (amounts.length === 2) {
+      const [a, b] = amounts.map((n) => choices.find((c) => c.spend === n));
+      out.title = row.name + ' · ' + money(amounts[0]) + ' → ' + money(amounts[1]);
+      out.summary = '全店预算固定为 ' + money(p.budget) + '。逐次锁定这款的投放，再重排其余预算。';
+      for (const n of amounts) {
+        const option = row.options.find((o) => o.spend === n);
+        const forced = choices.find((o) => o.spend === n);
+        if (!option) notes.push('没有 ' + money(n) + ' 的试验档，无法推断收益。');
+        else if (forced.blocked) notes.push(money(n) + ' 档不可用，' + forced.blocked + '。');
+        else
+          notes.push(
+            money(n) +
+              ' 档 · 预计 ' +
+              qty(option.orders) +
+              ' 单，单品贡献 ' +
+              yuan(option.profit) +
+              '，全店贡献 ' +
+              yuan(forced.total) +
+              '。',
+          );
+      }
+      if (a && b && !a.blocked && !b.blocked) {
+        const [before, after] = amounts.map((n) => row.options.find((o) => o.spend === n));
+        out.tierComparison = {
+          id: row.id,
+          from: a.spend,
+          to: b.spend,
+          skuDelta: delta(after.profit, before.profit),
+          shopDelta: delta(b.total, a.total),
+        };
+        notes.push(
+          '单品贡献变化 ' +
+            signed(out.tierComparison.skuDelta) +
+            '，全店贡献变化 ' +
+            signed(out.tierComparison.shopDelta) +
+            '。',
+        );
+      }
+    } else if (numbers.length === 1) {
       const chosen = row.options.find((o) => o.spend === numbers[0]);
       if (chosen)
         notes.push(

@@ -332,7 +332,15 @@ export function interpret(question, shop, memory = {}) {
   const guess = classify(prompt);
   let intent = guess.intent;
   // Explicit slots disambiguate short questions. Reuse the last item only on anaphora.
-  if (slots.numbers.length === 2 && /[元块投比预钱到和与]/.test(prompt)) intent = 'compare';
+  if (
+    product &&
+    slots.numbers.length &&
+    !/全店预算|整店预算/.test(prompt) &&
+    (slots.numbers.length === 2 || /档|投|广告|费用|推广|比|还是|相差|加到|减到|升至|降至/.test(prompt)) &&
+    !/补货|进货|标题|文案/.test(prompt)
+  )
+    intent = 'explain';
+  else if (slots.numbers.length === 2 && /[元块投比预钱到和与]/.test(prompt)) intent = 'compare';
   else if (slots.delta && slots.numbers.length === 1 && !/补货|进货/.test(prompt)) intent = 'compare';
   else if (/标题|文案|广告词|宣传语|商品名|卖点|详情页|销售话术|推荐语/.test(prompt)) intent = 'copy';
   else if (
@@ -342,7 +350,7 @@ export function interpret(question, shop, memory = {}) {
     intent = 'stock';
   else if (
     !product &&
-    /断货|没有库存|零库存|库存为零|没货|不赚钱|负贡献|负毛利/.test(prompt) &&
+    /断货|没有库存|零库存|库存为零|没货|没有货|无货|不赚钱|负贡献|负毛利|风险清单|风险报告|风险点/.test(prompt) &&
     !slots.numbers.length
   )
     intent = 'audit';
