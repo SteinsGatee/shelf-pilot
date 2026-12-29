@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+  <symbol viewBox="0 0 48 48" id="PACK18">
+    <path d="M18 11V7q6-4 12 0v4" fill="none" stroke="#493f31" stroke-width="3"/>
+    <rect x="7" y="23" width="34" height="17" rx="5" fill="#665434"/>
+    <path d="M10 18q1-10 14-10t14 10v23H10z" fill="#bb773d" stroke="#734623"/>
+    <path d="M10 20v-2q0-10 14-10t14 10v2Q24 26 10 20" fill="#dc9950"/>
+    <rect x="14" y="26" width="20" height="11" rx="2" fill="#905633"/>
+    <path d="M16 29h16M16 15v10m16-10v10" stroke="#422f20" stroke-width="2"/>
+    <path d="m21 17 3-4 3 4-3 3z" fill="#ffefd1"/>
+  </symbol>
+  <symbol viewBox="0 0 48 48" id="LAMP2">
+    <path d="M17 16V9c0-8 14-8 14 0v7" stroke="#363e3b" fill="none" stroke-width="2"/>
+    <path d="m18 14-3 22h18l-3-22" fill="#f5c264" stroke="#9a7245"/>
+    <path d="m21 17-1 16h8l-1-16z" fill="#fff4bf"/>
+    <path d="M15 14h18l-3-4H18zm-3 3h24l-4-4H16zm4 17h16l4 6v2H12v-2z" fill="#3b514e"/>
+    <path d="M15 17l-1 17m19-17 1 17" fill="none" stroke="#243933" stroke-width="2"/>
+    <circle cx="24" cy="38" r="2" fill="#ecbf82"/>
+  </symbol>
+  <symbol viewBox="0 0 48 48" id="MUG45">
+    <path d="M13 12h22l-2 27Q24 44 15 39z" fill="#6b94ac" stroke="#31546d"/>
+    <path d="M28 13h7l-2 26-5 1z" fill="#497992"/>
+    <path d="M17 15l1 21" stroke="#9bbacb" stroke-width="3"/>
+    <rect x="12" y="8" width="24" height="6" rx="2" fill="#263d49"/>
+    <path d="M14 9h21m-19 29h16" stroke="#bcc9c8" stroke-width="2"/>
+    <path d="M20 26l4-4 4 4" fill="none" stroke="#f7f5ed" stroke-width="2"/>
+  </symbol>
+  <symbol viewBox="0 0 48 48" id="SHELL">
+    <path d="M17 12Q11 12 6 21L3 36l7 3 5-13-2 15h22l-2-15 5 13 7-3-3-15q-5-9-11-9Z" fill="#bc6243" stroke="#8c4737"/>
+    <path d="M17 12C16 0 32 0 31 12l-7 7Z" fill="#7d4639" stroke="#ba664b" stroke-width="3"/>
+    <path d="m10 16 8-5 6 8 6-8 8 5-3 8-11 2-11-2z" fill="#eb855a"/>
+    <path d="M24 18v23m-4-12-4 6m12-6 4 6" stroke="#513e36" fill="none" stroke-width="1.6"/>
+  </symbol>
+  <symbol viewBox="0 0 48 48" id="MAT2">
+    <path d="M2 21 25 9l21 14-23 15Z" fill="#f9d8a2" stroke="#a5633b"/>
+    <path d="m8 18 21 16M15 14l21 16M22 11l20 15M9 27l23-14M16 32l23-14" stroke="#d28145" stroke-width="4" fill="none" opacity=".83"/>
+    <path d="m4 24 19 14 20-12" stroke="#ad6838" stroke-dasharray="1 2" stroke-width="4" fill="none"/>
+  </symbol>
+  <symbol viewBox="0 0 48 48" id="CHAIR">
+    <path d="M12 7 9 41m26-34 3 34M11 26l26 15M36 26 10 41" stroke="#805335" stroke-width="3.5" fill="none"/>
+    <path d="M12 9q12 2 23 0l1 12q-12 2-25 0zm-1 15h25l3 5H8Z" fill="#8e966e" stroke="#616b46"/>
+  </symbol>
+  <symbol viewBox="0 0 48 48" id="STOVE">
+    <path d="M14 14h21l-1 8 7 16H7l8-16z" fill="#a7afae" stroke="#444f4f" stroke-width="2"/>
+    <path d="m9 12 31 13M39 12 9 25M14 35h20" stroke="#475657" stroke-width="3"/>
+    <path d="M18 31h12" stroke="#374242" stroke-width="3" stroke-dasharray="2 2"/>
+  </symbol>
+  <symbol viewBox="0 0 48 48" id="POUCH">
+    <rect x="4" y="11" width="40" height="26" rx="7" fill="#a59373" stroke="#645437" stroke-width="1.5"/>
+    <path d="M5 20h38" stroke="#4d4939" stroke-width="2"/>
+    <path d="M11 20v7" stroke="#433c2b" stroke-width="3"/>
+    <rect x="27" y="25" width="11" height="6" fill="#e7d4ae"/>
+  </symbol>
+  <symbol viewBox="0 0 48 48" id="TENT2">
+    <path d="M2 36 18 10l14 3 14 22-19 5z" fill="#c78433" stroke="#86502a"/>
+    <path d="m2 36 16-26 9 30Z" fill="#f8bb58"/>
+    <path d="m7 36 10-20 4 23z" fill="#314349"/>
+    <path d="M18 10 27 40l18-5-14-22z" fill="#dd9035"/>
+    <path d="m22 20 11 2 4 7-12 1z" fill="#985426"/>
+    <path d="M18 10 27 40M32 13l14 22M18 10 3 35" stroke="#6a4630" stroke-width="1.4" fill="none"/>
+  </symbol>
+  <symbol viewBox="0 0 48 48" id="PONCHO">
+    <path d="M17 14C16 1 32 1 31 14L44 35q-20 10-40 0Z" fill="#66876d" stroke="#3b604c"/>
+    <path d="M18 14C18 4 30 4 30 14l-6 6z" fill="#315143"/>
+    <path d="m13 20 11 9 11-9-4-6-7 6-7-6Z" fill="#8ca58b"/>
+    <path d="M24 19v19" stroke="#385a4e" stroke-width="2" stroke-dasharray="2 3"/>
+  </symbol>
+</svg>
