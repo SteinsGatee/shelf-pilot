@@ -1,3 +1,5 @@
+import { L } from './lang.mjs';
+
 // Small, editable Chinese routing corpus. No catalogue data or conversation is persisted.
 // Each intent gets its own centroid plus nearest-example support in a shared TF–IDF space.
 export const examples = {
@@ -128,6 +130,102 @@ export const labels = {
   unknown: '需要补充',
 };
 
+const englishLabels = {
+  allocate: 'Split the budget',
+  compare: 'Change the budget',
+  explain: 'Explain a product',
+  audit: 'Check risks',
+  stock: 'Restock',
+  copy: 'Product titles',
+  unknown: 'More detail',
+};
+export const labelName = (id) => L(labels[id], englishLabels[id]);
+
+// The classifier and the rules read Chinese. English questions are reworded
+// phrase by phrase, longest meaning first, and then take the same path.
+const amount = '[¥￥]?\\s*(\\d[\\d,.]*k?)\\s*(?:yuan|rmb|cny)?';
+const phrases = [
+  [`from\\s+${amount}\\s+(?:up |down )?to\\s+${amount}`, '预算从 $1 元到 $2 元'],
+  [`(?:compare|between)\\s+${amount}\\s+(?:and|with|to|vs\\.?|versus|or)\\s+${amount}`, '对比 $1 元和 $2 元'],
+  [`${amount}\\s+(?:vs\\.?|versus|or)\\s+${amount}`, '对比 $1 元和 $2 元'],
+  ['risk factor|caution factor|caution', '稳健系数'],
+  [
+    '(?:keep|reserve|hold back|set aside|leave)\\s+(\\d+)(?:\\s*(?:units?|pieces?|pcs|items?))?',
+    '预留 $1 件',
+  ],
+  ['(\\d+)\\s*(?:more |extra |additional )?(?:units?|pieces?|pcs)', '补 $1 件'],
+  ['(\\d+)\\s*(?:more |extra )?(?:of each|each)', '每款补 $1 件'],
+  [
+    `(?:spend|spending|add|adding|invest)\\s+(?:another |an extra |an additional )?${amount}\\s+(?:more|extra)`,
+    '多投 $1 元',
+  ],
+  [`(?:spend|spending)\\s+${amount}\\s+(?:less|fewer)`, '少投 $1 元'],
+  [
+    `(?:raise|increase|lift|add)(?:\\s+(?:the|my|our))?(?:\\s+(?:ad )?(?:budget|spend))?\\s+(?:by|another|an extra)\\s+${amount}`,
+    '预算增加 $1 元',
+  ],
+  [
+    `(?:cut|lower|reduce|decrease|trim)(?:\\s+(?:the|my|our))?(?:\\s+(?:ad )?(?:budget|spend))?\\s+by\\s+${amount}`,
+    '预算减少 $1 元',
+  ],
+  [`${amount}\\s+(?:more|extra)`, '多投 $1 元'],
+  [`${amount}\\s+less`, '少投 $1 元'],
+  [`[¥￥]\\s*(\\d[\\d,.]*k?)`, '$1 元'],
+  ['hold[- ]?out|held[- ]out|out[- ]of[- ]sample|over ?fit(?:ting)?|unseen data', '留出检验'],
+  ['(?:highest|largest|worst|most) (?:return rates?|returns)', '退货率最高'],
+  ['return rates?', '退货率'],
+  ['highest|largest|most', '最高'],
+  ['(?:organic|natural) (?:orders|demand).*(?:stock|available)', '自然订单超过库存'],
+  ['out of stock|sold out|no stock|nothing (?:left )?to sell|zero stock', '断货'],
+  ['re-?stock(?:ing)?|re-?order(?:ing)?|replenish(?:ing)?|stock up', '补货'],
+  ['stock|inventory', '库存'],
+  ['loses? money|losing money|unprofitable|at a loss|negative contribution', '亏本'],
+  ['returned|returns?|refunds?', '退货'],
+  [
+    'what (?:are|is) the (?:main |biggest )?(?:risks?|problems?|issues?)|(?:any|which) (?:risks?|problems?|issues?)|risks?|problems?',
+    '哪些经营风险',
+  ],
+  ['why .{0,30}(?:not|no ads|nothing|n.t)\\b', '为什么不投'],
+  ['why', '为什么这样投'],
+  ['titles?|copy|headlines?|taglines?|descriptions?|slogans?', '标题'],
+  ['write|draft|suggest', '写'],
+  ['two versions', '两版'],
+  ['shipping|postage|delivery', '运费'],
+  ['fees?', '平台费'],
+  ['costs?', '成本'],
+  ['cautious(?:ly)?|conservative(?:ly)?|careful(?:ly)?|play it safe', '保守'],
+  ['halve|half', '减半'],
+  ['double', '翻倍'],
+  ['worth', '值得'],
+  ['stop|pause|drop', '停投'],
+  ['allocate|split|spread|divide|distribute|share out', '分配'],
+  ['budgets?|daily limit', '预算'],
+  ['spend(?:ing)?|invest(?:ing|ment)?|advertis(?:e|ing)|promot(?:e|ing|ion)|ads?', '投放广告'],
+  ['profits?|contribution|earn(?:ings)?|gains?', '利润'],
+  ['compare|versus|vs', '对比'],
+  ['tiers?|levels?', '档'],
+  ['this (?:product|one|item|sku)|it', '这款'],
+  ['each product|per product|every product|of each|each', '每款'],
+  ['which (?:products?|items?|skus?|ones?)', '哪些商品'],
+  ['(?:whole |entire |all the )?(?:shop|store)|overall', '全店'],
+  ['tomorrow', '明天'],
+  ['weather', '天气'],
+  ['customers?|coupons?|e-?mails?', '顾客'],
+].map(([from, to]) => [RegExp('(?<![A-Za-z0-9_])(?:' + from + ')(?![A-Za-z0-9_])', 'gi'), to]);
+export function gloss(question) {
+  if (/\p{Script=Han}/u.test(question) || !/[a-z]{2}/i.test(question)) return question;
+  let text = question.replaceAll('’', "'");
+  for (const [from, to] of phrases)
+    text = text.replace(from, (all, ...parts) => ' ' + to.replace(/\$(\d)/g, (_, n) => parts[n - 1]) + ' ');
+  // Whatever is left carries no rule. Codes and units keep their digits.
+  return (
+    text
+      .replace(/(?<![A-Za-z0-9_.-])[A-Za-z][A-Za-z']*(?![A-Za-z0-9_-]*\d)(?![A-Za-z0-9_-])/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim() || '你好'
+  );
+}
+
 function tokens(text) {
   const units = Array.from(text.toLowerCase().replace(/[^\p{Script=Han}a-z]+/gu, ''));
   const terms = new Set(units);
@@ -212,12 +310,25 @@ function cleanNumbers(text) {
     .replace(/(\d+(?:\.\d+)?)\s*(千|万|[kK])(?![a-zA-Z])/g, (_, n, u) =>
       String(Number(n) * (u === '万' ? 10000 : 1000)),
     )
-    .replace(/[零一二三四五六七八九十百千万两]*[百千万][零一二三四五六七八九十百千万两]*/g, (s) => hanNumber(s))
+    .replace(/[零一二三四五六七八九十百千万两]*[百千万][零一二三四五六七八九十百千万两]*/g, (s) =>
+      hanNumber(s),
+    )
     .replace(
       /[零一二三四五六七八九十百千万两]+(?=\s*(?:元|块|件|个|把|台|份|套|只|双|张|顶|本|到|[加减提降]到|和|与|的预算|预算|能多|$))/g,
       (s) => hanNumber(s),
     );
 }
+
+// Latin names match as whole words, so that "tent" is not found in "attention".
+const latin = (s) => !/\p{Script=Han}/u.test(s);
+function names(text, key) {
+  if (!latin(key)) return text.includes(key);
+  const at = text.indexOf(key);
+  if (at < 0) return false;
+  const next = text.slice(at + key.length).replace(/^E?S(?![A-Z0-9])/, '')[0] || ' ';
+  return !/[A-Z0-9]/.test(text[at - 1] || ' ') && !/[A-Z0-9]/.test(next);
+}
+const common = new Set(['WITH', 'FROM', 'THIS', 'THAT', 'MORE', 'EACH', 'WHAT', 'LIGHT', 'PLUS', 'BEST']);
 
 // Longest unambiguous match. Product ids beat display names; no hardcoded sample SKU.
 export function matchProducts(question, shop) {
@@ -236,12 +347,19 @@ export function matchProducts(question, shop) {
       ) {
         return { item, match: id, score: 200 + id.length };
       }
-      if (upper.includes(name)) return { item, match: name, score: 100 + name.length };
+      if (names(upper, name)) return { item, match: name, score: 100 + name.length };
       const alias = (item.aliases || [])
         .map((a) => a.toUpperCase())
-        .filter((a) => upper.includes(a))
+        .filter((a) => names(upper, a))
         .sort((a, b) => b.length - a.length)[0];
       if (alias) return { item, match: alias, score: 70 + alias.length };
+      if (latin(name)) {
+        const word = name
+          .split(/[^A-Z0-9]+/)
+          .filter((w) => w.length > 3 && !/^\d+$/.test(w) && !common.has(w) && names(upper, w))
+          .sort((a, b) => b.length - a.length)[0];
+        return word ? { item, match: word, score: Math.min(12, word.length) } : null;
+      }
       for (let n = Math.min(12, name.length - 1); n >= 2; n--) {
         for (let i = name.length - n; i >= 0; i--) {
           const part = name.slice(i, i + n);
@@ -317,6 +435,7 @@ export function interpret(question, shop, memory = {}) {
   const hits = matchProducts(question, shop);
   let prompt = question.toUpperCase();
   for (const { match } of hits) prompt = prompt.replaceAll(match, ' ');
+  prompt = gloss(prompt);
   const slots = parseSlots(prompt);
   const tie = hits.filter((x) => x.score === hits[0]?.score);
   const direct = hits[0]?.item;
@@ -350,7 +469,9 @@ export function interpret(question, shop, memory = {}) {
     intent = 'stock';
   else if (
     !product &&
-    /断货|没有库存|零库存|库存为零|没货|没有货|无货|不赚钱|负贡献|负毛利|风险清单|风险报告|风险点/.test(prompt) &&
+    /断货|没有库存|零库存|库存为零|没货|没有货|无货|不赚钱|负贡献|负毛利|风险清单|风险报告|风险点/.test(
+      prompt,
+    ) &&
     !slots.numbers.length
   )
     intent = 'audit';
@@ -386,7 +507,10 @@ export function interpret(question, shop, memory = {}) {
     )
   )
     intent = 'unknown';
-  if (uniqueMatches.length > 1 && /还是|对比|相比|比较|哪个|谁|两款|和/.test(question)) {
+  if (
+    uniqueMatches.length > 1 &&
+    /还是|对比|相比|比较|哪个|谁|两款|和|\b(OR|AND|VS|VERSUS|BETTER)\b/i.test(question)
+  ) {
     return { intent: 'explain', product: null, slots, guess, candidates: uniqueMatches.map((t) => t.item) };
   }
   return { intent, product, slots, guess, candidates: tie.map((t) => t.item) };
@@ -395,7 +519,8 @@ export function interpret(question, shop, memory = {}) {
 // A model may propose an intent, but explicit amounts and item arguments constrain the tools.
 // The caller records both the suggestion and the executed action.
 export function reconcile(parse, suggested) {
-  if (!Object.hasOwn(labels, suggested)) throw Error('本地模型返回未知工具。');
+  if (!Object.hasOwn(labels, suggested))
+    throw Error(L('本地模型返回未知工具。', 'The local model returned an unknown tool.'));
   const { intent, product, slots, guess } = parse;
   if (intent === suggested || intent === 'unknown') return intent;
   if (

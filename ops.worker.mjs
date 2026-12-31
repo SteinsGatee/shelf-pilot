@@ -2,25 +2,45 @@
 import { analyze, productDetail } from './operations.mjs';
 import { runOps } from './ops-agent.mjs';
 import { openTables, headersFor, makeBook, mergeDays } from './retail-import.mjs';
+import { L, inLanguage, speak } from './lang.mjs';
 
 let book, current, source, tables, pending, previous, model;
 const local = location.hostname === '127.0.0.1' || location.hostname === 'localhost';
 async function storage(method, data) {
-  if (!local) throw Error('持久化商品表仅在本机模式提供。');
+  if (!local)
+    throw Error(
+      L(
+        '持久化商品表仅在本机模式提供。',
+        'A sales table can only be saved when Shelf Pilot runs on your own computer.',
+      ),
+    );
   const db = await new Promise((resolve, reject) => {
     const req = indexedDB.open('shelf-pilot-ops', 1);
     req.onupgradeneeded = () => req.result.createObjectStore('book');
     req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(Error('请允许本机页面使用浏览器存储。'));
+    req.onerror = () =>
+      reject(Error(L('请允许本机页面使用浏览器存储。', 'Allow this page to use browser storage.')));
   });
   try {
     return await new Promise((resolve, reject) => {
       const tr = db.transaction('book', method === 'get' ? 'readonly' : 'readwrite');
       const store = tr.objectStore('book');
       const req =
-        method === 'put' ? store.put(data, 'active') : method === 'clear' ? store.clear() : store.get('active');
+        method === 'put'
+          ? store.put(data, 'active')
+          : method === 'clear'
+            ? store.clear()
+            : store.get('active');
       tr.oncomplete = () => resolve(req.result);
-      tr.onabort = () => reject(Error('本机存储没有写入，请检查容量或关闭无痕模式。'));
+      tr.onabort = () =>
+        reject(
+          Error(
+            L(
+              '本机存储没有写入，请检查容量或关闭无痕模式。',
+              'Nothing was saved. Check the free space, or leave private browsing.',
+            ),
+          ),
+        );
     });
   } finally {
     db.close();
@@ -28,7 +48,13 @@ async function storage(method, data) {
 }
 async function sample() {
   const res = await fetch(new URL('./retail.pack', import.meta.url));
-  if (!res.ok) throw Error('无法读取公开交易包。请检查网络或使用本机版。');
+  if (!res.ok)
+    throw Error(
+      L(
+        '无法读取公开交易包。请检查网络或使用本机版。',
+        'The public transactions cannot be read. Check the network or use the local version.',
+      ),
+    );
   const buffer = new Uint8Array(await res.arrayBuffer());
   const blob = new Blob([buffer]);
   const text =
@@ -77,7 +103,7 @@ async function handle(type, a) {
   if (type === 'start') {
     if (a.gguf && local) {
       const { name } = await (await fetch('./engine')).json();
-      if (!name) throw Error('本机模型未就绪。');
+      if (!name) throw Error(L('本机模型未就绪。', 'The local model is not ready.'));
       model = {
         name,
         tokens: 0,
@@ -88,7 +114,7 @@ async function handle(type, a) {
             body: JSON.stringify({ instruction, question, choices }),
           });
           const result = await response.json();
-          if (!response.ok) throw Error(result.error || '本机推理失败。');
+          if (!response.ok) throw Error(result.error || L('本机推理失败。', 'The local model failed.'));
           this.tokens += result.tokens;
           return result.choice;
         },
@@ -109,10 +135,18 @@ async function handle(type, a) {
     current = analyze(book, a.settings);
     return current;
   }
+  // The Crew Lab hand-off is Chinese on every page.
+  if (type === 'crew') return inLanguage('zh', () => analyze(book, a.settings));
   if (type === 'product') {
     const r = same(current, a.settings) ? current : analyze(book, a.settings);
     const result = productDetail(book, r, a.sku);
-    if (!result) throw Error('在所选市场和日期之前找不到这件商品。');
+    if (!result)
+      throw Error(
+        L(
+          '在所选市场和日期之前找不到这件商品。',
+          'This product does not appear in the chosen market up to that date.',
+        ),
+      );
     const idx = book.products.findIndex((s) => s.id === a.sku);
     const entries = [];
     for (const d of book.days) {
@@ -139,7 +173,8 @@ async function handle(type, a) {
   if (type === 'file') {
     pending = null;
     tables = await openTables(new Uint8Array(a.buffer), a.name);
-    if (!tables.length) throw Error('没有找到包含明细的工作表。');
+    if (!tables.length)
+      throw Error(L('没有找到包含明细的工作表。', 'No sheet with transaction lines was found.'));
     return preview();
   }
   if (type === 'sheet') return preview(a.index);
@@ -183,16 +218,25 @@ async function handle(type, a) {
     return null;
   }
   if (type === 'commit') {
-    if (!pending || (!pending.stats.rows && !(a.merge && a.clearEmpty))) throw Error('没有可用交易记录。');
-    if (pending.quality.excluded.invalid && !a.skip) throw Error('请先确认如何处理无效行。');
-    if (a.merge && source.public) throw Error('请先切换到自己的商品表。');
-    if (a.merge && pending.quality.excluded.invalid) throw Error('存在无效行，禁止用不完整的报表覆盖旧日期。');
+    if (!pending || (!pending.stats.rows && !(a.merge && a.clearEmpty)))
+      throw Error(L('没有可用交易记录。', 'There are no usable transactions.'));
+    if (pending.quality.excluded.invalid && !a.skip)
+      throw Error(L('请先确认如何处理无效行。', 'Decide first what to do with the invalid rows.'));
+    if (a.merge && source.public)
+      throw Error(L('请先切换到自己的商品表。', 'Switch to your own sales table first.'));
+    if (a.merge && pending.quality.excluded.invalid)
+      throw Error(
+        L(
+          '存在无效行，禁止用不完整的报表覆盖旧日期。',
+          'There are invalid rows, so an incomplete report cannot replace earlier dates.',
+        ),
+      );
     const updated = a.merge ? mergeDays(book, pending.book, a.clearEmpty) : pending.book;
     const next = {
       book: updated,
       source: {
         id: a.merge ? source.id : crypto.randomUUID(),
-        label: a.merge ? source.label : a.label || '我的店铺',
+        label: a.merge ? source.label : a.label || L('我的店铺', 'My shop'),
         public: false,
         saved: !!a.remember,
       },
@@ -211,15 +255,16 @@ async function handle(type, a) {
     previous = null;
     return { ...select(next, next.settings), undone: true };
   }
-  throw Error('未知的工作台操作。');
+  throw Error(L('未知的工作台操作。', 'Unknown action.'));
 }
 let queue = Promise.resolve();
-self.onmessage = ({ data: { type, payload, id } }) => {
+self.onmessage = ({ data: { type, payload, id, lang } }) => {
   queue = queue.then(async () => {
     try {
+      speak(lang);
       self.postMessage({ id, value: await handle(type, payload) });
     } catch (e) {
-      self.postMessage({ id, error: e.message || '操作没有完成。' });
+      self.postMessage({ id, error: e.message || L('操作没有完成。', 'The action did not finish.') });
     }
   });
 };

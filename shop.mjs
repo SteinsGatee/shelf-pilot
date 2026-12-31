@@ -207,3 +207,76 @@ export const shop = [
     ],
   },
 ];
+
+// The same fictional shop with English words. Prices, stock and trials are shared.
+const english = {
+  PACK18: [
+    'Foldline commuter backpack',
+    'Bags',
+    ['Holds 18 L', 'Separate laptop compartment', 'Side pockets fit a water bottle'],
+    ['backpack', 'bag'],
+  ],
+  LAMP2: [
+    'Fluorite camp lantern',
+    'Lighting',
+    ['Warm white and white light', 'Folding handle', 'USB-C charging port'],
+    ['lantern', 'lamp'],
+  ],
+  MUG45: [
+    'Misty blue travel mug',
+    'Drinkware',
+    ['Holds 450 mL', '304 stainless steel inside', 'Removable silicone ring'],
+    ['mug', 'cup', 'bottle'],
+  ],
+  SHELL: [
+    'Cloudtrace light shell jacket',
+    'Clothing',
+    ['Adjustable hood', 'Zips under the arms for air', 'Sizes S to XL', 'Packs into its left pocket'],
+    ['jacket', 'shell', 'coat'],
+  ],
+  MAT2: [
+    'Picnic mat for two',
+    'Camping',
+    ['150 × 180 cm when open', 'PE film on the back', 'Built-in carrying strap'],
+    ['mat', 'camping mat'],
+  ],
+  CHAIR: [
+    'Beech folding chair',
+    'Camping',
+    ['Beech frame', 'Seat height 38 cm', 'Canvas bag included'],
+    ['chair', 'camping chair'],
+  ],
+  STOVE: [
+    'Portable stove stand',
+    'Cookware',
+    ['Stainless steel', 'Three panels that slot together', 'Stand and bag only'],
+    ['stove'],
+  ],
+  POUCH: [
+    'Trail pouch',
+    'Storage',
+    ['Two-way zip', 'Mesh pocket inside', '19 cm long, 12 cm wide, 6 cm deep'],
+    ['pouch'],
+  ],
+  TENT2: [
+    'Forest gap tent for two',
+    'Camping',
+    [
+      'Two doors with two porches',
+      'Inner floor 210 × 140 cm',
+      'Aluminium poles, pegs and guy lines included',
+    ],
+    ['tent'],
+  ],
+  PONCHO: [
+    'Light rain poncho',
+    'Clothing',
+    ['One size, pulls over the head', 'Snap buttons on both sides', 'Bag in the same colour included'],
+    ['poncho', 'rain cape'],
+  ],
+};
+const englishShop = shop.map((item) => {
+  const [name, category, facts, aliases] = english[item.id];
+  return { ...item, name, category, facts, aliases };
+});
+export const shopIn = (lang) => (lang === 'en' ? englishShop : shop);

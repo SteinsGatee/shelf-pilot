@@ -1,80 +1,115 @@
+import { L } from './lang.mjs';
+
 // One SKU, one observed spend tier, one operating day. No interpolation between tiers.
 function object(value, label) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    throw new TypeError(label + '必须是对象');
+    throw new TypeError(L(label + '必须是对象', `${label} has to be an object`));
   }
 }
 
 function list(value, label, min, max) {
   if (!Array.isArray(value) || value.length < min || value.length > max) {
-    throw new TypeError(label + '必须是包含 ' + min + '–' + max + ' 项的数组');
+    throw new TypeError(
+      L(
+        label + '必须是包含 ' + min + '–' + max + ' 项的数组',
+        `${label} has to be a list of ${min}–${max} items`,
+      ),
+    );
   }
 }
 
 function text(value, label, max) {
   if (typeof value !== 'string' || !value.trim() || value.length > max) {
-    throw new TypeError(label + '必须是非空文本，最长 ' + max + ' 个字符');
+    throw new TypeError(
+      L(label + '必须是非空文本，最长 ' + max + ' 个字符', `${label} has to be text of 1–${max} characters`),
+    );
   }
 }
 
 function integer(value, label, max = 100_000) {
   if (!Number.isInteger(value) || value < 0 || value > max) {
-    throw new RangeError(label + '必须是 0–' + max + ' 的整数');
+    throw new RangeError(
+      L(label + '必须是 0–' + max + ' 的整数', `${label} has to be a whole number from 0 to ${max}`),
+    );
   }
 }
 
 function fraction(value, label, max = 1) {
   if (!Number.isFinite(value) || value < 0 || value > max) {
-    throw new RangeError(label + '必须是 0–' + max + ' 的数字');
+    throw new RangeError(
+      L(label + '必须是 0–' + max + ' 的数字', `${label} has to be a number from 0 to ${max}`),
+    );
   }
 }
 
 function money(value, label, min = 0) {
   if (!Number.isFinite(value) || value < min || value > 100_000 || value !== Math.round(value * 100) / 100) {
-    throw new RangeError(label + '必须为 ' + min + '–100000 元，最多两位小数');
+    throw new RangeError(
+      L(
+        label + '必须为 ' + min + '–100000 元，最多两位小数',
+        `${label} has to be between ${min} and 100000, with at most two decimals`,
+      ),
+    );
   }
 }
 
 /** Validate without coercing, sorting or mutating imported observations. */
 export function validateShop(shop) {
-  list(shop, '商品列表', 1, 64);
+  list(shop, L('商品列表', 'The product list'), 1, 64);
   const ids = new Set();
   for (const [i, item] of shop.entries()) {
-    const index = '第 ' + (i + 1) + ' 个商品的';
-    object(item, '第 ' + (i + 1) + ' 个商品');
+    const index = L('第 ' + (i + 1) + ' 个商品的', `Product ${i + 1}: `);
+    object(item, L('第 ' + (i + 1) + ' 个商品', `Product ${i + 1}`));
     if (typeof item.id !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,31}$/.test(item.id)) {
-      throw new TypeError(index + '货号须为 1–32 位，英文字母或数字开头，可含点、下划线和连字符');
+      throw new TypeError(
+        L(
+          index + '货号须为 1–32 位，英文字母或数字开头，可含点、下划线和连字符',
+          index +
+            'the SKU needs 1–32 characters, starting with a letter or digit. Dots, underscores and hyphens are allowed',
+        ),
+      );
     }
     const id = item.id.toUpperCase();
-    if (ids.has(id)) throw new TypeError('货号重复（忽略大小写） ' + item.id);
+    if (ids.has(id))
+      throw new TypeError(
+        L(
+          '货号重复（忽略大小写） ' + item.id,
+          'This SKU appears twice, ignoring upper and lower case: ' + item.id,
+        ),
+      );
     ids.add(id);
-    const at = item.id + ' 的';
-    text(item.name, at + '名称', 80);
-    text(item.category, at + '品类', 40);
+    const at = L(item.id + ' 的', item.id + ': ');
+    text(item.name, L(at + '名称', at + 'the name'), 80);
+    text(item.category, L(at + '品类', at + 'the category'), 40);
     if (item.aliases !== undefined) {
-      list(item.aliases, at + '别名', 0, 16);
-      for (const name of item.aliases) text(name, at + '别名', 80);
+      list(item.aliases, L(at + '别名', at + 'the list of other names'), 0, 16);
+      for (const name of item.aliases) text(name, L(at + '别名', at + 'each other name'), 80);
     }
-    list(item.facts, at + '商品信息', 1, 24);
-    for (const [j, fact] of item.facts.entries()) text(fact, at + '第 ' + (j + 1) + ' 条信息', 200);
-    money(item.price, at + '售价', 0.01);
-    money(item.cost, at + '成本');
-    money(item.shipping, at + '发货运费');
-    money(item.returnShipping, at + '退货运费');
-    fraction(item.feeRate, at + '平台费率');
-    fraction(item.returnRate, at + '退货率');
-    integer(item.stock, at + '库存');
-    list(item.arms, at + '广告档位', 1, 12);
+    list(item.facts, L(at + '商品信息', at + 'the product facts'), 1, 24);
+    for (const [j, fact] of item.facts.entries())
+      text(fact, L(at + '第 ' + (j + 1) + ' 条信息', at + 'fact ' + (j + 1)), 200);
+    money(item.price, L(at + '售价', at + 'the price'), 0.01);
+    money(item.cost, L(at + '成本', at + 'the cost'));
+    money(item.shipping, L(at + '发货运费', at + 'the shipping cost'));
+    money(item.returnShipping, L(at + '退货运费', at + 'the return shipping cost'));
+    fraction(item.feeRate, L(at + '平台费率', at + 'the platform fee'));
+    fraction(item.returnRate, L(at + '退货率', at + 'the return rate'));
+    integer(item.stock, L(at + '库存', at + 'the stock'));
+    list(item.arms, L(at + '广告档位', at + 'the list of ad tiers'), 1, 12);
     for (const [j, arm] of item.arms.entries()) {
-      const tier = at + '第 ' + (j + 1) + ' 档';
+      const tier = L(at + '第 ' + (j + 1) + ' 档', at + 'tier ' + (j + 1));
       object(arm, tier);
-      integer(arm.spend, tier + '广告费', 50_000);
-      if (j === 0 && arm.spend !== 0) throw new RangeError(at + '首档广告费必须为 0 元');
+      integer(arm.spend, L(tier + '广告费', tier + ' spend'), 50_000);
+      if (j === 0 && arm.spend !== 0)
+        throw new RangeError(L(at + '首档广告费必须为 0 元', at + 'the first tier has to be a spend of 0'));
       if (j > 0 && arm.spend <= item.arms[j - 1].spend) {
-        throw new RangeError(tier + '广告费必须高于上一档');
+        throw new RangeError(
+          L(tier + '广告费必须高于上一档', tier + ': the spend has to be higher than in the tier before'),
+        );
       }
-      list(arm.orders, tier + '试验日单量', 2, 366);
-      for (const [d, n] of arm.orders.entries()) integer(n, tier + '第 ' + (d + 1) + ' 天单量');
+      list(arm.orders, L(tier + '试验日单量', tier + ' orders per test day'), 2, 366);
+      for (const [d, n] of arm.orders.entries())
+        integer(n, L(tier + '第 ' + (d + 1) + ' 天单量', tier + ' orders on day ' + (d + 1)));
     }
   }
   return shop;
@@ -114,9 +149,9 @@ function evaluate(item, reserve, risk) {
     // traffic look attractive on a loss-making SKU. Cheaper ties dominate.
     let reason = '';
     if (spend > 0) {
-      if (!available) reason = '没有可售库存';
-      else if (unit <= 0) reason = '单件贡献非正，不付费引流';
-      else if (profit <= best) reason = '贡献利润不高于更低的广告档';
+      if (!available) reason = L('没有可售库存', 'nothing available to sell');
+      else if (unit <= 0) reason = L('单件贡献非正，不付费引流', 'no profit per unit, so no paid ads');
+      else if (profit <= best) reason = L('贡献利润不高于更低的广告档', 'earns no more than a cheaper tier');
     }
     if (!reason) best = profit;
     return {
@@ -138,11 +173,11 @@ function evaluate(item, reserve, risk) {
 }
 
 function solve(shop, settings) {
-  object(settings, '规划参数');
+  object(settings, L('规划参数', 'The plan settings'));
   const { budget = 1200, reserve = 0, risk = 0 } = settings;
-  integer(budget, '单日预算', 50_000);
-  integer(reserve, '每款预留库存');
-  fraction(risk, '稳健系数', 2);
+  integer(budget, L('单日预算', 'The daily budget'), 50_000);
+  integer(reserve, L('每款预留库存', 'The stock kept of each product'));
+  fraction(risk, L('稳健系数', 'The caution factor'), 2);
   validateShop(shop);
   const rows = shop.map((item) => evaluate(item, reserve, risk));
   const baseline = rows.reduce((sum, row) => sum + row.options[0].profit, 0);

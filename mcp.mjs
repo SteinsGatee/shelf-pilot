@@ -5,8 +5,13 @@ import { z } from 'zod/v4';
 import { readBook } from './retail-node.mjs';
 import { analyze, productDetail } from './operations.mjs';
 import { runOps } from './ops-agent.mjs';
+import { L, speak } from './lang.mjs';
 
-const [file, currency] = process.argv.slice(2);
+// node mcp.mjs [file] [currency] [--lang en]
+const given = process.argv.slice(2);
+const at = given.indexOf('--lang');
+if (at >= 0) speak(given.splice(at, 2)[1]);
+const [file, currency] = given;
 const book = await readBook(file, currency);
 const server = new McpServer({ name: 'shelf-pilot', version: '2.0.0' });
 const filters = {
@@ -98,7 +103,11 @@ register(
   (args) => {
     const r = analyze(book, args),
       score = (x) =>
-        args.metric === 'decline' ? -x.delta.net : args.metric === 'gain' ? x.delta.net : x.current[args.metric];
+        args.metric === 'decline'
+          ? -x.delta.net
+          : args.metric === 'gain'
+            ? x.delta.net
+            : x.current[args.metric];
     const rows = (args.dimension === 'market' ? r.markets : r.items).sort((a, b) => score(b) - score(a));
     return { ...period(r), dimension: args.dimension, metric: args.metric, rows: rows.slice(0, args.top) };
   },
@@ -110,7 +119,10 @@ register(
   (args) => {
     const r = analyze(book, args),
       x = productDetail(book, r, args.sku);
-    if (!x) throw Error('所选区间之前未找到该商品。');
+    if (!x)
+      throw Error(
+        L('所选区间之前未找到该商品。', 'This product was not found up to the end of the chosen period.'),
+      );
     return {
       ...period(r),
       id: x.id,
@@ -129,7 +141,12 @@ register(
   { ...filters, top },
   (args) => {
     const r = analyze(book, args);
-    return { ...period(r), orders: r.current.orders, minCount: r.pairMinCount, pairs: r.pairs.slice(0, args.top) };
+    return {
+      ...period(r),
+      orders: r.current.orders,
+      minCount: r.pairMinCount,
+      pairs: r.pairs.slice(0, args.top),
+    };
   },
 );
 register(

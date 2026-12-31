@@ -6,7 +6,7 @@
 
 点开帐篷那行，就能看到每个广告档位的试验数据，以及锁定该档后整家店的机会成本。
 
-[![栖野户外模拟店。左侧是 1,200 元预算下的分配，右侧列出助手调用工具后得到的依据。](lab-preview.png)](https://steinsgatee.github.io/shelf-pilot/?mode=lab)
+[![栖野户外模拟店。标题写着 ¥1,200 投给 4 款商品、每天多赚 ¥1,501.26，下面是预算和利润的曲线，右侧是助手的核查。](lab-preview.png)](https://steinsgatee.github.io/shelf-pilot/?mode=lab)
 
 ## 试试这些问题
 
@@ -126,4 +126,4 @@ node serve.mjs "$MODEL"
 
 ## 修改界面
 
-`workspace.jsx` 是 React 界面源码。更新它后运行 `npm ci` 和 `npm run build`，把生成的 `workspace.js` 一并提交即可从仓库根目录部署。业务模块保持独立，可在 Node 和浏览器共用。仅修改样式表或业务模块时无需打包。浏览器依赖声明见 [NOTICE.txt](NOTICE.txt)。
+界面源码是 `desk.jsx`（经营台）、`lab.jsx`（投放实验）和 `page-language.jsx`（语言切换），`workspace.jsx` 是入口。更新它们后运行 `npm ci` 和 `npm run build`，把生成的 `workspace.js` 一并提交即可从仓库根目录部署。业务模块保持独立，可在 Node 和浏览器共用。仅修改样式表或业务模块时无需打包。浏览器依赖声明见 [NOTICE.txt](NOTICE.txt)。

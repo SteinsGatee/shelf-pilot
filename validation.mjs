@@ -1,4 +1,5 @@
 import { plan, validateShop } from './planner.mjs';
+import { L } from './lang.mjs';
 
 // Repeated stratified holdout, not a chronological sales forecast.
 // Every arm keeps independent training and test days. Only training data choose the spend.
@@ -14,7 +15,13 @@ export function partition(shop, seed) {
     const fit = [],
       hold = [];
     for (const arm of item.arms) {
-      if (arm.orders.length < 4) throw new RangeError('留出检验需要每个广告档至少有 4 个试验日。');
+      if (arm.orders.length < 4)
+        throw new RangeError(
+          L(
+            '留出检验需要每个广告档至少有 4 个试验日。',
+            'The hold-out test needs at least 4 test days in every ad tier.',
+          ),
+        );
       const days = arm.orders.slice();
       for (let i = days.length - 1; i > 0; i--) {
         const j = Math.floor(random() * (i + 1));
@@ -36,7 +43,9 @@ const mean = (values) => Math.round(values.reduce((sum, v) => sum + v, 0) / valu
 export function validatePolicy(shop, settings = {}, rounds = 32) {
   validateShop(shop);
   if (!Number.isInteger(rounds) || rounds < 1 || rounds > 1000)
-    throw new RangeError('检验轮数应为 1–1000 的整数。');
+    throw new RangeError(
+      L('检验轮数应为 1–1000 的整数。', 'The number of rounds has to be a whole number from 1 to 1000.'),
+    );
   const trials = [];
   let seed = 20261229;
   for (let i = 0; i < rounds; i++) {

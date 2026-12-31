@@ -39,7 +39,8 @@ export async function loadModel(path) {
       ].join('\n');
       const result = await session.prompt(prompt, { grammar, maxTokens: 64, temperature: 0 });
       const { choice } = grammar.parse(result);
-      if (!keys.includes(choice)) throw new Error('本地模型返回了未知选项。');
+      if (!keys.includes(choice))
+        throw new Error('本地模型返回了未知选项。 The local model returned an unknown choice.');
       tokens += seq.tokenMeter.usedInputTokens + seq.tokenMeter.usedOutputTokens;
       return choice;
     } finally {

@@ -1,12 +1,16 @@
 // Ingested rows are [product index, day-local document, market index, units, minor units].
 // Dates represent store calendar days. UTC is only used to add and subtract whole days.
+import { L, count, locale } from './lang.mjs';
 const DAY = 86_400_000;
 const shift = (date, days) => new Date(Date.parse(date) + DAY * days).toISOString().slice(0, 10);
 const ratio = (a, b) => (b ? a / b : null);
 const rankNet = (a, b) => b.current.net - a.current.net || b.current.gross - a.current.gross;
 
 function scope(book, { end, span = 7, market = null }) {
-  if (book?.version !== 1 || !book.days?.length) throw Error('请先导入有交易记录的商品账本。');
+  if (book?.version !== 1 || !book.days?.length)
+    throw Error(
+      L('请先导入有交易记录的商品账本。', 'Import a sales ledger with at least one transaction first.'),
+    );
   const partial = new Set(book.quality?.partialDates ?? []);
   end ??=
     book.quality?.lastCompleteDate ??
@@ -18,10 +22,14 @@ function scope(book, { end, span = 7, market = null }) {
     !Number.isFinite(Date.parse(end)) ||
     shift(end, 0) !== end
   )
-    throw Error('请选择有效的结束日期。');
-  if (![1, 7, 14, 28].includes(span)) throw Error('分析窗口应为 1、7、14 或 28 个日历日。');
+    throw Error(L('请选择有效的结束日期。', 'Choose a valid end date.'));
+  if (![1, 7, 14, 28].includes(span))
+    throw Error(
+      L('分析窗口应为 1、7、14 或 28 个日历日。', 'The window has to be 1, 7, 14 or 28 calendar days.'),
+    );
   const region = market === null ? -1 : book.markets.indexOf(market);
-  if (market !== null && region < 0) throw Error('选择的市场不在账本中。');
+  if (market !== null && region < 0)
+    throw Error(L('选择的市场不在账本中。', 'That market is not in the ledger.'));
   return {
     start: shift(end, 1 - span),
     end,
@@ -66,7 +74,8 @@ function totals(days) {
 
 function difference(now, before) {
   const result = {};
-  for (const k of Object.keys(now)) result[k] = now[k] == null || before[k] == null ? null : now[k] - before[k];
+  for (const k of Object.keys(now))
+    result[k] = now[k] == null || before[k] == null ? null : now[k] - before[k];
   return result;
 }
 
@@ -176,7 +185,12 @@ function summarize(book, range, focus = null) {
     delta = difference(current, previous);
   for (const value of [current, previous, delta]) {
     if (![value.gross, value.credit, value.net, value.units, value.returned].every(Number.isSafeInteger)) {
-      throw Error('账本合计超出安全整数范围，请缩短时间窗口或检查导入金额和件数。');
+      throw Error(
+        L(
+          '账本合计超出安全整数范围，请缩短时间窗口或检查导入金额和件数。',
+          'The ledger total is too large to add up exactly. Shorten the window, or check the imported amounts and units.',
+        ),
+      );
     }
   }
   const items = dimensions(
@@ -200,7 +214,9 @@ function summarize(book, range, focus = null) {
   };
   // Use the exact prior ticket size, not the rounded AOV shown in the UI.
   const orderEffect =
-    previous.orders && current.orders ? Math.round(delta.orders * (previous.gross / previous.orders)) || 0 : null;
+    previous.orders && current.orders
+      ? Math.round(delta.orders * (previous.gross / previous.orders)) || 0
+      : null;
   const breakdown = {
     orderEffect,
     ticketEffect: orderEffect === null ? null : delta.gross - orderEffect,
@@ -332,6 +348,26 @@ function detect(days, history) {
   return alerts.sort((a, b) => Math.abs(b.score) - Math.abs(a.score));
 }
 
+// The Chinese kind doubles as a stable key. Screens show it through kindName().
+const metricKinds = { orders: '订单异动', net: '净额异动', credit: '冲销异动' };
+const kinds = {
+  记录覆盖: 'Coverage',
+  上期无销售单: 'No previous sales',
+  同额冲销: 'Same-amount reversal',
+  大单依赖: 'Large order',
+  冲销压力: 'Reversals',
+  订单异动: 'Unusual orders',
+  净额异动: 'Unusual net sales',
+  冲销异动: 'Unusual reversals',
+  商品增长: 'Product up',
+  商品拖累: 'Product down',
+  市场增长: 'Market up',
+  市场拖累: 'Market down',
+  首售商品: 'First sale',
+  同单搭配: 'Bought together',
+};
+export const kindName = (kind) => L(kind, kinds[kind] || kind);
+
 const percent = (value) => (value * 100).toFixed(1) + '%';
 const sign = (n) => (n > 0 ? '+' : '');
 
@@ -368,7 +404,7 @@ function insights(r, largest, reversal) {
   // A recorded day with no positive orders (e.g. credits only) is a real
   // observation. A whole period without source rows is not a zero baseline.
   const comparable = coverage.observed > 0 && coverage.previous > 0;
-  const fmt = new Intl.NumberFormat('zh-CN', { style: 'currency', currency: r.currency });
+  const fmt = new Intl.NumberFormat(locale(), { style: 'currency', currency: r.currency });
   const money = (amount) => fmt.format(amount / 100);
   const change = (n) => sign(n) + money(n);
   const signals = [];
@@ -381,10 +417,17 @@ function insights(r, largest, reversal) {
       'coverage',
       '记录覆盖',
       !comparable || dates.length ? 'high' : 'low',
-      '两期记录覆盖需核对',
-      `本期有记录 ${coverage.observed}/${r.span} 天，上期 ${coverage.previous}/${r.span} 天。` +
-        (dates.length ? `其中 ${dates.join('、')} 为不完整日。` : ''),
-      '对照营业日和导出范围，缺记录日不能直接解释为零成交。',
+      L('两期记录覆盖需核对', 'Check the record coverage of both periods'),
+      L(
+        `本期有记录 ${coverage.observed}/${r.span} 天，上期 ${coverage.previous}/${r.span} 天。` +
+          (dates.length ? `其中 ${dates.join('、')} 为不完整日。` : ''),
+        `This period has records on ${coverage.observed} of ${r.span} days, the previous one on ${coverage.previous} of ${r.span}.` +
+          (dates.length ? ` Only partly recorded: ${dates.join(', ')}.` : ''),
+      ),
+      L(
+        '对照营业日和导出范围，缺记录日不能直接解释为零成交。',
+        'Compare with your opening days and the export range. A day without records is not proof of zero sales.',
+      ),
       coverage,
     );
   }
@@ -394,9 +437,15 @@ function insights(r, largest, reversal) {
       'base',
       '上期无销售单',
       'medium',
-      '上期缺少销售基数',
-      `本期 ${current.orders} 单，上期无销售单。净额变化 ${change(delta.net)}。`,
-      '确认上期是否正常营业或有漏数，先比较绝对额。',
+      L('上期缺少销售基数', 'The previous period has no sales to compare with'),
+      L(
+        `本期 ${current.orders} 单，上期无销售单。净额变化 ${change(delta.net)}。`,
+        `${count(current.orders, 'order')} this period and none in the previous one. Net sales changed by ${change(delta.net)}.`,
+      ),
+      L(
+        '确认上期是否正常营业或有漏数，先比较绝对额。',
+        'Check whether the shop was open or data is missing. Compare absolute amounts first.',
+      ),
       { current, previous },
     );
   }
@@ -407,9 +456,15 @@ function insights(r, largest, reversal) {
       'reversal',
       '同额冲销',
       'high',
-      sku + ' 出现同日同额销售和冲销',
-      date + ' · ' + market + ' 有两行各 ' + units + ' 件、金额各 ' + money(amount) + '，正负相抵。',
-      '核对两张原单是否关联，再评估销售规模。两行都保留，不自动判为退货。',
+      L(sku + ' 出现同日同额销售和冲销', `${sku}: a sale and a reversal of the same amount on the same day`),
+      L(
+        date + ' · ' + market + ' 有两行各 ' + units + ' 件、金额各 ' + money(amount) + '，正负相抵。',
+        `${date} · ${market} has two lines of ${count(units, 'unit')} and ${money(amount)} each. They cancel out.`,
+      ),
+      L(
+        '核对两张原单是否关联，再评估销售规模。两行都保留，不自动判为退货。',
+        'Check whether the two documents belong together before judging sales volume. Both lines are kept and are not treated as a return.',
+      ),
       reversal,
       { sku, date, market },
     );
@@ -430,9 +485,18 @@ function insights(r, largest, reversal) {
       'concentration',
       '大单依赖',
       current.largestShare >= 0.5 ? 'high' : 'medium',
-      `最大单占销售额 ${percent(current.largestShare)}`,
-      `${largest.date} · ${largest.market} 的最大销售单为 ${money(largest.amount)}。扣除此单，本期净额为 ${money(without)}。`,
-      '抽查这笔大单是否可重复，单独列示大单剔除前后的业绩。',
+      L(
+        `最大单占销售额 ${percent(current.largestShare)}`,
+        `The largest order makes up ${percent(current.largestShare)} of sales`,
+      ),
+      L(
+        `${largest.date} · ${largest.market} 的最大销售单为 ${money(largest.amount)}。扣除此单，本期净额为 ${money(without)}。`,
+        `The largest order, on ${largest.date} in ${largest.market}, is worth ${money(largest.amount)}. Without it, net sales would be ${money(without)}.`,
+      ),
+      L(
+        '抽查这笔大单是否可重复，单独列示大单剔除前后的业绩。',
+        'Check whether this order can repeat, and show results with and without it.',
+      ),
       { ...largest, share: current.largestShare, without, previousNet: comparable ? previous.net : null },
       { date: largest.date, market: largest.market },
     );
@@ -449,11 +513,24 @@ function insights(r, largest, reversal) {
       'credits',
       '冲销压力',
       current.creditRate === null || current.creditRate >= 0.15 ? 'high' : 'medium',
-      current.gross ? `冲销额占销售额 ${percent(current.creditRate)}` : '本期只有冲销记录',
-      `共冲销 ${money(current.credit)}` +
-        (comparable ? `，较上期 ${change(delta.credit)}` : '') +
-        `。${leader.id} 冲销最多，为 ${money(leader.current.credit)}。`,
-      '按原单核对冲销日期和金额，排查跨期冲销及纯金额调整。该占比不代表退货率。',
+      current.gross
+        ? L(
+            `冲销额占销售额 ${percent(current.creditRate)}`,
+            `Reversals equal ${percent(current.creditRate)} of sales`,
+          )
+        : L('本期只有冲销记录', 'This period only has reversals'),
+      L(
+        `共冲销 ${money(current.credit)}` +
+          (comparable ? `，较上期 ${change(delta.credit)}` : '') +
+          `。${leader.id} 冲销最多，为 ${money(leader.current.credit)}。`,
+        `Reversals total ${money(current.credit)}` +
+          (comparable ? `, ${change(delta.credit)} on the previous period` : '') +
+          `. ${leader.id} has the most, at ${money(leader.current.credit)}.`,
+      ),
+      L(
+        '按原单核对冲销日期和金额，排查跨期冲销及纯金额调整。该占比不代表退货率。',
+        'Check dates and amounts against the original documents, and look for reversals of earlier sales and amount-only corrections. This share is not a return rate.',
+      ),
       {
         credit: current.credit,
         gross: current.gross,
@@ -465,17 +542,28 @@ function insights(r, largest, reversal) {
     );
   }
 
-  const names = { orders: '订单', net: '净额', credit: '冲销' };
+  const names = { orders: L('订单', 'Orders'), net: L('净额', 'Net sales'), credit: L('冲销', 'Reversals') };
   for (const a of anomalies.slice(0, 2)) {
-    const format = (n) => (a.metric === 'orders' ? n + ' 单' : money(n));
+    const format = (n) => (a.metric === 'orders' ? L(n + ' 单', count(n, 'order')) : money(n));
     const metric = names[a.metric];
     addSignal(
       'abnormal-' + a.date + '-' + a.metric,
-      metric + '异动',
+      metricKinds[a.metric],
       Math.abs(a.score) >= 6 ? 'high' : 'medium',
-      a.date + ' ' + metric + (a.score > 0 ? '偏高' : '偏低'),
-      `当天 ${format(a.value)}，此前 ${a.samples} 个同星期记录日的中位数为 ${format(a.baseline)}。`,
-      a.metric === 'credit' ? '检查当日冲销单是否集中入账。' : '把窗口切至当天，核对大单、商品构成和营业记录。',
+      L(
+        a.date + ' ' + metric + (a.score > 0 ? '偏高' : '偏低'),
+        `${metric} unusually ${a.score > 0 ? 'high' : 'low'} on ${a.date}`,
+      ),
+      L(
+        `当天 ${format(a.value)}，此前 ${a.samples} 个同星期记录日的中位数为 ${format(a.baseline)}。`,
+        `${format(a.value)} that day. The median of the ${a.samples} previous same weekdays on record is ${format(a.baseline)}.`,
+      ),
+      a.metric === 'credit'
+        ? L('检查当日冲销单是否集中入账。', 'Check whether reversals were booked in one batch that day.')
+        : L(
+            '把窗口切至当天，核对大单、商品构成和营业记录。',
+            'Set the window to that day and check large orders, the product mix and the opening records.',
+          ),
       a,
       { date: a.date },
     );
@@ -491,17 +579,29 @@ function insights(r, largest, reversal) {
       const kind = label + (up ? '增长' : '拖累');
       const subject = product ? row.id + ' · ' + row.name : row.name;
       const creditDriven = -dir * row.delta.credit > dir * row.delta.gross;
-      const detail = `销售额变化 ${change(row.delta.gross)}，冲销额变化 ${change(row.delta.credit)}。销售单 ${row.previous.orders} → ${row.current.orders}。`;
+      const detail = L(
+        `销售额变化 ${change(row.delta.gross)}，冲销额变化 ${change(row.delta.credit)}。销售单 ${row.previous.orders} → ${row.current.orders}。`,
+        `Sales ${change(row.delta.gross)}, reversals ${change(row.delta.credit)}. Orders ${row.previous.orders} → ${row.current.orders}.`,
+      );
       const action = creditDriven
-        ? '对照冲销明细和原单，区分跨期冲销与当期销售变化。'
+        ? L(
+            '对照冲销明细和原单，区分跨期冲销与当期销售变化。',
+            'Compare the reversal lines with the original documents to separate reversals of earlier sales from this period’s change.',
+          )
         : up
-          ? '检查新增销售是订单增多还是单笔金额变大，再决定是否复用做法。'
-          : '先按日期核对销售单量和客单价，确认交易覆盖和商品结构变化。';
+          ? L(
+              '检查新增销售是订单增多还是单笔金额变大，再决定是否复用做法。',
+              'Check whether the extra sales come from more orders or larger ones before repeating what you did.',
+            )
+          : L(
+              '先按日期核对销售单量和客单价，确认交易覆盖和商品结构变化。',
+              'Check order count and average order value by date first, then rule out gaps in the records and changes in the product mix.',
+            );
       addSignal(
         (product ? 'sku-' : 'market-') + (up ? 'up' : 'down'),
         kind,
         up ? 'low' : 'medium',
-        `${subject} 净额变化 ${change(row.delta.net)}`,
+        L(`${subject} 净额变化 ${change(row.delta.net)}`, `${subject}: net sales ${change(row.delta.net)}`),
         detail,
         action,
         { current: row.current, previous: row.previous, delta: row.delta },
@@ -518,9 +618,15 @@ function insights(r, largest, reversal) {
       'first-sale',
       '首售商品',
       'low',
-      fresh.id + ' 在记录内首次售出',
-      `本选区最早销售记录为 ${fresh.firstSale}，本期 ${fresh.current.orders} 单，净额 ${money(fresh.current.net)}。`,
-      '核对上架日期及历史覆盖，再跟踪下一期订单。首次观测不等于商品刚上架。',
+      L(fresh.id + ' 在记录内首次售出', `${fresh.id}: first sale on record`),
+      L(
+        `本选区最早销售记录为 ${fresh.firstSale}，本期 ${fresh.current.orders} 单，净额 ${money(fresh.current.net)}。`,
+        `The earliest sale in this selection is ${fresh.firstSale}. ${count(fresh.current.orders, 'order')} this period, net sales ${money(fresh.current.net)}.`,
+      ),
+      L(
+        '核对上架日期及历史覆盖，再跟踪下一期订单。首次观测不等于商品刚上架。',
+        'Check the listing date and how far the history goes back, then watch the next period. A first sale on record does not mean a new listing.',
+      ),
       { firstSale: fresh.firstSale, ...fresh.current },
       { sku: fresh.id, date: fresh.firstSale },
     );
@@ -532,9 +638,18 @@ function insights(r, largest, reversal) {
       'basket',
       '同单搭配',
       'low',
-      `${pair.a.id} 与 ${pair.b.id} 同单 ${pair.count} 次`,
-      `含 ${pair.a.id} 的 ${pair.a.orders} 单中，${percent(pair.confidence)} 同时买了 ${pair.b.id}，提升度 ${pair.lift.toFixed(2)}。`,
-      '先试验搭配展示，用未展示组对照连带率。共购本身不证明促销效果。',
+      L(
+        `${pair.a.id} 与 ${pair.b.id} 同单 ${pair.count} 次`,
+        `${pair.a.id} and ${pair.b.id} were bought together ${count(pair.count, 'time')}`,
+      ),
+      L(
+        `含 ${pair.a.id} 的 ${pair.a.orders} 单中，${percent(pair.confidence)} 同时买了 ${pair.b.id}，提升度 ${pair.lift.toFixed(2)}。`,
+        `Of the ${count(pair.a.orders, 'order')} with ${pair.a.id}, ${percent(pair.confidence)} also included ${pair.b.id}. Lift ${pair.lift.toFixed(2)}.`,
+      ),
+      L(
+        '先试验搭配展示，用未展示组对照连带率。共购本身不证明促销效果。',
+        'Try showing them together and keep a group that does not see it. Being bought together does not prove a promotion works.',
+      ),
       pair,
       { sku: pair.a.id },
     );

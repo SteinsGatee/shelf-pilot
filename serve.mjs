@@ -3,6 +3,7 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { runAgent } from './agent.mjs';
 import { loadModel } from './model.mjs';
+import { speak } from './lang.mjs';
 
 const model = process.argv[2] ? await loadModel(process.argv[2]) : null;
 const host = '127.0.0.1';
@@ -12,6 +13,7 @@ const files = new Set([
   'index.html',
   'style.css',
   'workspace.js',
+  'lang.mjs',
   'agent.mjs',
   'language.mjs',
   'tools.mjs',
@@ -30,6 +32,7 @@ const files = new Set([
   'xlsx-reader.js',
   'report.mjs',
   'desk.css',
+  'head.woff2',
 ]);
 const contentTypes = {
   html: 'text/html',
@@ -37,6 +40,7 @@ const contentTypes = {
   js: 'text/javascript',
   mjs: 'text/javascript',
   svg: 'image/svg+xml',
+  woff2: 'font/woff2',
   pack: 'application/octet-stream',
 };
 // One sequence is shared by the dashboard and the separate simulation tab.
@@ -51,12 +55,13 @@ const server = createServer(async (req, res) => {
     });
     res.end(type === 'application/json' ? JSON.stringify(data) : data);
   };
-  if (req.headers.host !== host + ':' + port) return reply(403, { error: '请从终端列出的本机地址访问。' });
+  if (req.headers.host !== host + ':' + port)
+    return reply(403, { error: '请从终端列出的本机地址访问。 Open the address shown in the terminal.' });
   const path = req.url.split('?')[0];
   if (req.method === 'GET' || req.method === 'HEAD') {
     if (path === '/engine') return reply(200, { name: model?.name ?? null });
     const file = path === '/' ? 'index.html' : path.slice(1);
-    if (!files.has(file)) return reply(404, { error: '没有这个资源。' });
+    if (!files.has(file)) return reply(404, { error: '没有这个资源。 Not found.' });
     try {
       let body = await readFile(new URL(file, import.meta.url));
       if (model && file === 'index.html')
@@ -65,20 +70,21 @@ const server = createServer(async (req, res) => {
           .replace('name="pilot-engine" content="browser"', 'name="pilot-engine" content="gguf"');
       return reply(200, body, contentTypes[file.split('.').at(-1)]);
     } catch {
-      return reply(404, { error: '缺少文件 ' + file });
+      return reply(404, { error: '缺少文件 Missing file: ' + file });
     }
   }
   if (req.method !== 'POST' || !['/run', '/choose'].includes(path) || !model)
-    return reply(404, { error: '请先加载本地 GGUF。' });
+    return reply(404, { error: '请先加载本地 GGUF。 Start the app with a GGUF model first.' });
   if (req.headers.origin !== origin || req.headers['content-type'] !== 'application/json')
-    return reply(403, { error: '只接受本机页面的请求。' });
+    return reply(403, { error: '只接受本机页面的请求。 Only the page on this computer may ask.' });
   let release;
   try {
     const chunks = [];
     let size = 0;
     for await (const chunk of req) {
       size += chunk.length;
-      if (size > 5 * 1024 * 1024) return reply(413, { error: '单次请求不能超过 5 MB。' });
+      if (size > 5 * 1024 * 1024)
+        return reply(413, { error: '单次请求不能超过 5 MB。 A request can be up to 5 MB.' });
       chunks.push(chunk);
     }
     const input = JSON.parse(Buffer.concat(chunks).toString());
@@ -101,12 +107,13 @@ const server = createServer(async (req, res) => {
         Object.keys(choices).length > 12 ||
         !Object.values(choices).every((v) => typeof v === 'string')
       )
-        return reply(400, { error: '工具选项格式有误。' });
+        return reply(400, { error: '工具选项格式有误。 The tool choices are not valid.' });
       const before = model.tokens;
       const choice = await model.choose(instruction, question, choices);
       return reply(200, { choice, tokens: model.tokens - before });
     }
-    const { shop, settings, question, focus } = input;
+    const { shop, settings, question, focus, lang } = input;
+    speak(lang);
     const result = await runAgent({ shop, settings, question, focus, model });
     return reply(200, result);
   } catch (e) {
@@ -116,7 +123,7 @@ const server = createServer(async (req, res) => {
   }
 });
 server.listen(port, host, () =>
-  console.log('Shelf Pilot · ' + (model?.name || '浏览器轻量模型') + ' · ' + origin),
+  console.log('Shelf Pilot · ' + (model?.name || '浏览器分析 browser only') + ' · ' + origin),
 );
 process.once('SIGINT', () => {
   server.close(async () => {
